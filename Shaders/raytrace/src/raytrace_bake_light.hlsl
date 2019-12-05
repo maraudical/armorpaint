@@ -97,7 +97,7 @@ void closesthit(inout RayPayload payload, in BuiltInTriangleIntersectionAttribut
 	float2 tex_coord = hit_attribute2d(vertex_uvs, attr);
 
 	uint2 size;
-	mytexture0.GetDimensions(size.x, size.y);
+	mytexture2.GetDimensions(size.x, size.y);
 	float3 texpaint2 = pow(mytexture2.Load(uint3(tex_coord * size, 0)).rgb, 2.2); // layer base
 	payload.color.rgb = texpaint2.rgb;
 }
