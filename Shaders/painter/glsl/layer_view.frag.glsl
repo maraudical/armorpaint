@@ -18,6 +18,8 @@ void main() {
 		FragColor = textureLod(tex, texCoord, 0).aaaa * color;
 	}
 	else {
-		FragColor = textureLod(tex, texCoord, 0).rgba * color;
+		vec4 tex_sample = textureLod(tex, texCoord, 0).rgba;
+		tex_sample.rgb *= tex_sample.a;
+		FragColor = tex_sample * color;
 	}
 }
