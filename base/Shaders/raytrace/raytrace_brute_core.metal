@@ -1,9 +1,9 @@
 
-// #ifdef _FULL
-// #define _EMISSION
-// #define _SUBSURFACE
-// #define _TRANSLUCENCY
-// #endif
+#ifdef _FULL
+#define _EMISSION
+#define _SUBSURFACE
+#define _TRANSLUCENCY
+#endif
 // #define _RENDER
 // #define _ROULETTE
 // #define _TRANSPARENCY
@@ -31,18 +31,18 @@ struct RayPayload {
 };
 
 constant int SAMPLES = 8;//64;
-// #ifdef _TRANSLUCENCY
-// constant int DEPTH = 6;
-// #else
+#ifdef _TRANSLUCENCY
+constant int DEPTH = 6;
+#else
 constant int DEPTH = 2;//3; // Opaque hits
-// #endif
-// #ifdef _TRANSPARENCY
-// constant int DEPTH_TRANSPARENT = 16; // Transparent hits
-// #endif
-// #ifdef _ROULETTE
-// constant int rrStart = 2;
-// constant float rrProbability = 0.5; // Map to albedo
-// #endif
+#endif
+#ifdef _TRANSPARENCY
+constant int DEPTH_TRANSPARENT = 16; // Transparent hits
+#endif
+#ifdef _ROULETTE
+constant int rrStart = 2;
+constant float rrProbability = 0.5; // Map to albedo
+#endif
 
 void generate_camera_ray(float2 screen_pos, thread float3 & ray_origin, thread float3 & ray_dir, float3 eye, float4x4 inv_vp) {
 	screen_pos.y = -screen_pos.y;
@@ -174,22 +174,22 @@ kernel void raytracingKernel(
 		RayPayload payload;
 		payload.color = float4(1, 1, 1, j);
 
-		// #ifdef _TRANSPARENCY
-		// int transparentHits = 0;
-		// #endif
+		#ifdef _TRANSPARENCY
+		int transparentHits = 0;
+		#endif
 
 		for (int i = 0; i < DEPTH; ++i) {
 
-			// #ifdef _ROULETTE
-			// float rrFactor = 1.0;
-			// if (i >= rrStart) {
-			// 	float f = rand(tid.x, tid.y, j, seed, constant_buffer.eye.w, mytexture_sobol, mytexture_scramble, mytexture_rank);
-			// 	if (f <= rrProbability) {
-			// 		break;
-			// 	}
-			// 	rrFactor = 1.0 / (1.0 - rrProbability);
-			// }
-			// #endif
+			#ifdef _ROULETTE
+			float rrFactor = 1.0;
+			if (i >= rrStart) {
+				float f = rand(tid.x, tid.y, j, seed, constant_buffer.eye.w, mytexture_sobol, mytexture_scramble, mytexture_rank);
+				if (f <= rrProbability) {
+					break;
+				}
+				rrFactor = 1.0 / (1.0 - rrProbability);
+			}
+			#endif
 
 			// #ifdef _SUBSURFACE
 			// TraceRay(scene, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, ~0, 0, 1, 0, ray, payload);
@@ -205,11 +205,11 @@ kernel void raytracingKernel(
 			typename intersector<triangle_data, instancing>::result_type intersection;
 			intersection = in.intersect(ray, scene);
 			if (intersection.type == intersection_type::none) {
-				// #ifdef _EMISSION
-				// if (payload.color.a == -2.0) {
-				// 	return;
-				// }
-				// #endif
+				#ifdef _EMISSION
+				if (payload.color.a == -2.0) {
+					return;
+				}
+				#endif
 
 				float2 tex_coord = fract(equirect(ray.direction, constant_buffer.params.y));
 				uint2 size = uint2(mytexture_env.get_width(), mytexture_env.get_height());
@@ -237,14 +237,14 @@ kernel void raytracingKernel(
 				uint3 utex_coord = uint3(uint2((tex_coord - float2(uint2(tex_coord))) * float2(size)), 0);
 				float4 texpaint0 = mytexture0.read(utex_coord.xy, utex_coord.z);
 
-				// #ifdef _TRANSPARENCY
-				// if (texpaint0.a <= 0.1) {
-				// 	payload.ray_dir = ray.direction;
-				// 	payload.ray_origin = hit_world_position(ray, intersection) + payload.ray_dir * 0.0001f;
-				// 	payload.color.a = -2;
-				// 	return;
-				// }
-				// #endif
+				#ifdef _TRANSPARENCY
+				if (texpaint0.a <= 0.1) {
+					payload.ray_dir = ray.direction;
+					payload.ray_origin = hit_world_position(ray, intersection) + payload.ray_dir * 0.0001f;
+					payload.color.a = -2;
+					return;
+				}
+				#endif
 
 				float3 vertex_normals[3] = {
 					float3(s16_to_f32(verta[indices_sample[0]].nor), s16_to_f32(verta[indices_sample[0]].poszw).y),
@@ -267,20 +267,20 @@ kernel void raytracingKernel(
 
 				float f = rand(tid.x, tid.y, payload.color.a, seed, constant_buffer.eye.w, mytexture_sobol, mytexture_scramble, mytexture_rank);
 
-				// #ifdef _TRANSLUCENCY
-				// float3 diffuseDir = texpaint0.a < f ?
-				// 	cos_weighted_hemisphere_direction(tid, ray.direction, payload.color.a, seed, constant_buffer.eye.w, mytexture_sobol, mytexture_scramble, mytexture_rank) :
-				// 	cos_weighted_hemisphere_direction(tid, n, payload.color.a, seed, constant_buffer.eye.w, mytexture_sobol, mytexture_scramble, mytexture_rank);
-				// #else
+				#ifdef _TRANSLUCENCY
+				float3 diffuseDir = texpaint0.a < f ?
+					cos_weighted_hemisphere_direction(tid, ray.direction, payload.color.a, seed, constant_buffer.eye.w, mytexture_sobol, mytexture_scramble, mytexture_rank) :
+					cos_weighted_hemisphere_direction(tid, n, payload.color.a, seed, constant_buffer.eye.w, mytexture_sobol, mytexture_scramble, mytexture_rank);
+				#else
 				float3 diffuseDir = cos_weighted_hemisphere_direction(tid, n, payload.color.a, seed, constant_buffer.eye.w, mytexture_sobol, mytexture_scramble, mytexture_rank);
-				// #endif
+				#endif
 
 				if (f < 0.5) {
-					// #ifdef _TRANSLUCENCY
-					// float3 specularDir = texpaint0.a < f * 2 ? ray.direction : reflect(ray.direction, n);
-					// #else
+					#ifdef _TRANSLUCENCY
+					float3 specularDir = texpaint0.a < f * 2 ? ray.direction : reflect(ray.direction, n);
+					#else
 					float3 specularDir = reflect(ray.direction, n);
-					// #endif
+					#endif
 
 					payload.ray_dir = mix(specularDir, diffuseDir, texpaint2.g * texpaint2.g);
 					float3 v = normalize(constant_buffer.eye.xyz - hit_world_position(ray, intersection));
@@ -295,37 +295,37 @@ kernel void raytracingKernel(
 
 				payload.ray_origin = hit_world_position(ray, intersection) + payload.ray_dir * 0.0001f;
 
-				// #ifdef _EMISSION
-				// if (int(texpaint1.a * 255.0f) % 3 == 1) { // matid
-				// 	payload.color.xyz *= 100.0f;
-				// 	payload.color.a = -2.0;
-				// }
-				// #endif
+				#ifdef _EMISSION
+				if (int(texpaint1.a * 255.0f) % 3 == 1) { // matid
+					payload.color.xyz *= 100.0f;
+					payload.color.a = -2.0;
+				}
+				#endif
 
-				// #ifdef _SUBSURFACE
-				// if (int(texpaint1.a * 255.0f) % 3 == 2) {
-				// 	payload.ray_origin += ray.direction * f;
-				// }
-				// #endif
+				#ifdef _SUBSURFACE
+				if (int(texpaint1.a * 255.0f) % 3 == 2) {
+					payload.ray_origin += ray.direction * f;
+				}
+				#endif
 			}
 			// #endif
 
-			// #ifdef _EMISSION
-			// if (payload.color.a == -2) {
-			// 	accum += payload.color.rgb;
-			// 	break;
-			// }
-			// #endif
+			#ifdef _EMISSION
+			if (payload.color.a == -2) {
+				accum += payload.color.rgb;
+				break;
+			}
+			#endif
 
 			// Miss
 			if (payload.color.a < 0) {
-				// #ifdef _TRANSPARENCY
-				// if (payload.color.a == -2 && transparentHits < DEPTH_TRANSPARENT) {
-				// 	payload.color.a = j;
-				// 	transparentHits++;
-				// 	i--;
-				// }
-				// #endif
+				#ifdef _TRANSPARENCY
+				if (payload.color.a == -2 && transparentHits < DEPTH_TRANSPARENT) {
+					payload.color.a = j;
+					transparentHits++;
+					i--;
+				}
+				#endif
 
 				if (i == 0 && constant_buffer.params.x < 0) { // No envmap
 					payload.color.rgb = float3(0.032, 0.032, 0.032);
@@ -335,9 +335,9 @@ kernel void raytracingKernel(
 				break;
 			}
 
-			// #ifdef _ROULETTE
-			// payload.color.rgb *= rrFactor;
-			// #endif
+			#ifdef _ROULETTE
+			payload.color.rgb *= rrFactor;
+			#endif
 
 			ray.origin = payload.ray_origin;
 			ray.direction = payload.ray_dir;
@@ -346,15 +346,15 @@ kernel void raytracingKernel(
 
 	float3 color = render_target.read(tid).xyz;
 
-	// #ifdef _RENDER
-	// float a = 1.0 / (constant_buffer.eye.w + 1);
-	// float b = 1.0 - a;
-	// color = color * b + (accum.xyz / SAMPLES) * a;
-	// render_target.write(float4(color.xyz, 0.0f), tid);
-	// #else
+	#ifdef _RENDER
+	float a = 1.0 / (constant_buffer.eye.w + 1);
+	float b = 1.0 - a;
+	color = color * b + (accum.xyz / SAMPLES) * a;
+	render_target.write(float4(color.xyz, 0.0f), tid);
+	#else
 	if (constant_buffer.eye.w == 0) {
 		color = accum.xyz / SAMPLES;
 	}
 	render_target.write(float4(mix(color.xyz, accum.xyz / SAMPLES, 1.0 / 4.0), 0.0f), tid);
-	// #endif
+	#endif
 }
