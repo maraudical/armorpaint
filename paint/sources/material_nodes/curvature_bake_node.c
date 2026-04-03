@@ -5,7 +5,7 @@ void curvature_bake_node_init() {
 
 	curvature_bake_node_def =
 	    GC_ALLOC_INIT(ui_node_t, {.id     = 0,
-	                              .name   = _tr("Curvature Bake"),
+	                              .name   = _tr("Curvature Texture"),
 	                              .type   = "BAKE_CURVATURE", // extension
 	                              .x      = 0,
 	                              .y      = 0,
