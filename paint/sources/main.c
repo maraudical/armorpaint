@@ -43,6 +43,7 @@
 
 #include "nodes_material/attribute_node.c"
 #include "nodes_material/backdrop_node.c"
+#include "nodes_material/bake_point_node.c"
 #include "nodes_material/bake_texture_node.c"
 #include "nodes_material/blur_node.c"
 #include "nodes_material/brick_texture_node.c"
