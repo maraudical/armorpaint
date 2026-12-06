@@ -243,26 +243,16 @@ void ui_viewnodes_on_link_drag(i32 link_drag_id, bool is_new_link) {
 	}
 }
 
-// Nodes without a registered socket menu (script inputs) push undo and mark the canvas changed
-static void ui_viewnodes_socket_push_undo(ui_node_t *node) {
-	ui_nodes_socket_menu_t *menu = any_map_get(ui_nodes_socket_menus, node->type);
-	if (menu == NULL || menu->undo) {
-		ui_nodes_push_undo(NULL);
-	}
-}
-
 static void ui_viewnodes_socket_changed(ui_node_t *node, ui_node_socket_t *socket) {
 	ui_nodes_socket_menu_t *menu = any_map_get(ui_nodes_socket_menus, node->type);
-	if (menu != NULL && menu->changed != NULL) {
+	if (menu != NULL) {
 		menu->changed(node, socket);
 	}
 	else {
 		ui_nodes_canvas_changed();
 	}
-	ui_nodes_hwnd->redraws = 2;
 }
 
-// Moves a socket by step places among the inputs or outputs of its node, its links follow it
 static void ui_viewnodes_move_socket(ui_node_t *node, ui_node_socket_t *socket, i32 step) {
 	bool                      is_input = array_index_of(node->inputs, socket) > -1;
 	ui_node_socket_t_array_t *sockets  = is_input ? node->inputs : node->outputs;
@@ -271,7 +261,7 @@ static void ui_viewnodes_move_socket(ui_node_t *node, ui_node_socket_t *socket, 
 	if (from < 0 || to < 0 || to >= sockets->length) {
 		return;
 	}
-	ui_viewnodes_socket_push_undo(node);
+	ui_nodes_push_undo(NULL);
 	sockets->buffer[from]    = sockets->buffer[to];
 	sockets->buffer[to]      = socket;
 	ui_node_canvas_t *canvas = ui_nodes_get_canvas(true);
@@ -292,6 +282,7 @@ static void ui_viewnodes_move_socket(ui_node_t *node, ui_node_socket_t *socket, 
 		}
 	}
 	ui_viewnodes_socket_changed(node, socket);
+	ui_nodes_hwnd->redraws = 2;
 }
 
 void ui_viewnodes_on_socket_released_group_edit_box() {
@@ -301,10 +292,19 @@ void ui_viewnodes_on_socket_released_group_edit_box() {
 		// Mesh input of a script node, only the name can be edited
 		char *name = ui_text_input(&_ui_nodes_name, tr("Name"), UI_ALIGN_LEFT, true, false);
 		if (ui_icon_button(tr("OK"), ICON_CHECK, UI_ALIGN_CENTER)) {
-			ui_viewnodes_socket_push_undo(node);
+			bool is_group = string_equals(node->type, "GROUP_INPUT") || string_equals(node->type, "GROUP_OUTPUT");
+			if (!is_group) {
+				ui_nodes_push_undo(NULL);
+			}
 			socket->name = string_copy(name);
 			ui_box_hide();
-			ui_viewnodes_socket_changed(node, socket);
+			if (is_group) {
+				nodes_material_sync_sockets(node);
+			}
+			else {
+				ui_nodes_canvas_changed();
+			}
+			ui_nodes_hwnd->redraws = 2;
 		}
 		return;
 	}
@@ -343,7 +343,10 @@ void ui_viewnodes_on_socket_released_group_edit_box() {
 		default_value = f32_array_create_x(f);
 	}
 	if (ui_icon_button(tr("OK"), ICON_CHECK, UI_ALIGN_CENTER)) {
-		ui_viewnodes_socket_push_undo(node);
+		bool is_group = string_equals(node->type, "GROUP_INPUT") || string_equals(node->type, "GROUP_OUTPUT");
+		if (!is_group) {
+			ui_nodes_push_undo(NULL);
+		}
 		socket->name          = string_copy(name);
 		socket->type          = type == 0 ? "RGBA" : type == 1 ? "VECTOR" : "VALUE";
 		socket->color         = nodes_material_get_socket_color(socket->type);
@@ -354,7 +357,13 @@ void ui_viewnodes_on_socket_released_group_edit_box() {
 		if (ui_nodes_canvas_type == CANVAS_TYPE_MESH) {
 			socket->display = type == 1 ? 1 : 0;
 		}
-		ui_viewnodes_socket_changed(node, socket);
+		if (!is_group) {
+			ui_viewnodes_socket_changed(node, socket);
+		}
+		else {
+			nodes_material_sync_sockets(node);
+		}
+		ui_nodes_hwnd->redraws = 2;
 	}
 }
 
@@ -384,8 +393,7 @@ void ui_viewnodes_on_socket_released_group_menu_draw() {
 		}
 		sys_notify_on_next_frame(&ui_viewnodes_on_socket_released_group_edit, NULL);
 	}
-	ui_nodes_socket_menu_t *menu = any_map_get(ui_nodes_socket_menus, node->type);
-	if (menu != NULL && menu->movable) {
+	if (any_map_get(ui_nodes_socket_menus, node->type) != NULL) {
 		ui_node_socket_t_array_t *sockets = array_index_of(node->inputs, socket) > -1 ? node->inputs : node->outputs;
 		i32                       index   = array_index_of(sockets, socket);
 		g_ui->enabled                     = index > 0;
@@ -399,7 +407,10 @@ void ui_viewnodes_on_socket_released_group_menu_draw() {
 		g_ui->enabled = true;
 	}
 	if (ui_menu_button(tr("Delete"), "", ICON_DELETE)) {
-		ui_viewnodes_socket_push_undo(node);
+		bool is_group = string_equals(node->type, "GROUP_INPUT") || string_equals(node->type, "GROUP_OUTPUT");
+		if (!is_group) {
+			ui_nodes_push_undo(NULL);
+		}
 		i32               i      = 0;
 		ui_node_canvas_t *canvas = ui_nodes_get_canvas(true);
 		i32               output = array_index_of(node->outputs, socket);
@@ -424,7 +435,12 @@ void ui_viewnodes_on_socket_released_group_menu_draw() {
 		// Remove socket
 		array_remove(node->inputs, socket);
 		array_remove(node->outputs, socket);
-		ui_viewnodes_socket_changed(node, NULL);
+		if (!is_group) {
+			ui_viewnodes_socket_changed(node, NULL);
+		}
+		else {
+			nodes_material_sync_sockets(node);
+		}
 	}
 }
 
@@ -539,7 +555,7 @@ void ui_viewnodes_on_socket_released(i32 socket_id) {
 		    (string_equals(node->type, "MESH_SCRIPT") && input > 0) || string_equals(node->type, "SHADER_GPU"); // Shader node inputs and outputs
 		ui_nodes_socket_menu_t *menu     = any_map_get(ui_nodes_socket_menus, node->type);
 		bool                    has_menu = menu != NULL && (input > -1 ? menu->inputs : menu->outputs);
-		if (has_menu || is_script_input) {
+		if (string_equals(node->type, "GROUP_INPUT") || string_equals(node->type, "GROUP_OUTPUT") || is_script_input || has_menu) {
 
 			_ui_nodes_on_socket_released_socket = socket;
 			_ui_nodes_on_socket_released_node   = node;
