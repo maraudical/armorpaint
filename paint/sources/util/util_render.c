@@ -817,6 +817,36 @@ void util_render_make_node_preview(ui_node_canvas_t *canvas, ui_node_t *node, gp
 	transform_build_matrix(g_context->paint_object->base->transform);
 }
 
+// Renders the output of node over the uv layout of the paint object, the empty space is padded from the uv islands
+void util_render_make_node_bake(ui_node_t *node, gpu_texture_t *image, ui_node_canvas_t *group, ui_node_t_array_t *parents) {
+	make_node_preview_uv_mesh = true;
+	shader_context_t *scon    = make_material_parse_node_preview_material(node, group, parents);
+	make_node_preview_uv_mesh = false;
+	if (scon == NULL) {
+		return;
+	}
+
+	mesh_object_t *o = render_path_paint_target();
+	if (o == NULL) {
+		o = g_context->paint_object;
+	}
+	static string_array_t *empty = NULL;
+	if (empty == NULL) {
+		empty = any_array_create_from_raw(
+		    (void *[]){
+		        "",
+		    },
+		    1);
+	}
+	_gpu_begin(image, NULL, NULL, GPU_CLEAR_COLOR, 0x00000000, 0.0);
+	mesh_object_draw(o, scon, empty);
+	gpu_end();
+	_mesh_object_last_pipeline = NULL; // The pipeline is deleted below
+
+	make_material_delete_context(scon);
+	render_path_paint_dilate_image(image);
+}
+
 void util_render_pick_pos_nor_tex() {
 	if (args_player) {
 		return;
