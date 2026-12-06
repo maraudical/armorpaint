@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #define UI_TEXT_MAX 8192
+#define UI_SOFT_BREAK '\x1f' // Line break made by the word wrap of a text area
 
 typedef enum {
 	UI_LAYOUT_VERTICAL,
@@ -422,6 +423,7 @@ extern float ui_touch_speed;
 extern bool  ui_is_cut;
 extern bool  ui_is_copy;
 extern bool  ui_is_paste;
+extern bool  ui_text_input_box;
 extern char  ui_text_to_paste[UI_TEXT_MAX];
 extern char  ui_text_to_copy[UI_TEXT_MAX];
 extern void (*ui_on_border_hover)(ui_window_t *, int);
@@ -437,6 +439,7 @@ int   ui_slider_int(int *value, char *text, float from, float to, bool filled, b
 int   ui_inline_radio(int *value, string_array_t *texts, int align);
 int   ui_color_wheel(uint32_t *value, ui_color_state_t *state, bool alpha, float w, float h, bool color_preview, void (*picker)(void *), void *data);
 char *ui_text_area(char **value, int *line_index, int align, bool editable, char *label, bool word_wrap);
+float ui_text_area_word_wrap_w(char *text);
 void  ui_text_area_clear_selection();
 int   ui_text_area_selection_line();
 void  ui_begin_menu();
@@ -453,6 +456,8 @@ uint32_t ui_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 
 extern bool                ui_text_area_line_numbers;
 extern bool                ui_text_area_scroll_past_end;
+extern float               ui_text_area_min_h;
+extern bool                ui_text_area_wrap_line_breaks;
 extern ui_text_coloring_t *ui_text_area_coloring;
 extern char               *ui_text_area_search;
 extern void (*ui_text_coloring_draw)(char *text, char *rest, float x, float y);
@@ -599,6 +604,7 @@ extern void (*ui_nodes_on_link_drag)(int, bool);
 extern void (*ui_nodes_on_node_remove)(ui_node_t *);
 extern void (*ui_nodes_on_node_changed)(ui_node_t *);
 extern bool ui_nodes_grid_snap;
+extern ui_node_t *ui_nodes_node_resize;
 extern int  ui_nodes_value_decimals;
 
 void   ui_node_canvas_encode(ui_node_canvas_t *canvas);

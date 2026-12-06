@@ -591,6 +591,9 @@ static struct wl_cursor_image *cursor_image(void) {
 	else if (wl.cursor == IRON_CURSOR_SIZENS) {
 		names[0] = "ns-resize", names[1] = "sb_v_double_arrow";
 	}
+	else if (wl.cursor == IRON_CURSOR_SIZENWSE) {
+		names[0] = "nwse-resize", names[1] = "bottom_right_corner";
+	}
 	struct wl_cursor *cursor = wl_cursor_theme_get_cursor(wl.cursor_theme, names[0]);
 	if (cursor == NULL) {
 		cursor = wl_cursor_theme_get_cursor(wl.cursor_theme, names[1]);

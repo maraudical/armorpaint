@@ -42,6 +42,7 @@
 #include "nodes_brush/vector_node.c"
 
 #include "nodes_material/attribute_node.c"
+#include "nodes_material/backdrop_node.c"
 #include "nodes_material/bake_texture_node.c"
 #include "nodes_material/blur_node.c"
 #include "nodes_material/brick_texture_node.c"
@@ -87,9 +88,10 @@
 #include "nodes_material/script_node.c"
 #include "nodes_material/separate_color_node.c"
 #include "nodes_material/separate_xyz_node.c"
-#include "nodes_material/switch_node.c"
 #include "nodes_material/shader_node.c"
 #include "nodes_material/sky_texture_node.c"
+#include "nodes_material/sticky_note_node.c"
+#include "nodes_material/switch_node.c"
 #include "nodes_material/terrain_node.c"
 #include "nodes_material/text_texture_node.c"
 #include "nodes_material/texture_coordinate_node.c"
@@ -280,6 +282,7 @@ void _kickstart() {
 	_render_path_cached_shader_contexts = any_map_create();
 	ui_nodes_custom_buttons             = any_map_create();
 	ui_nodes_socket_menus               = any_map_create();
+	ui_nodes_context_menus              = any_map_create();
 
 	box_export_channels = any_array_create_from_raw(
 	    (void *[]){

@@ -31,6 +31,7 @@ float ui_touch_speed                           = 1.0;
 bool  ui_is_cut                                = false;
 bool  ui_is_copy                               = false;
 bool  ui_is_paste                              = false;
+bool  ui_text_input_box                        = true; // Box around the hovered text input
 void (*ui_on_border_hover)(ui_window_t *, int) = NULL; // Mouse over window border, use for resizing
 void (*ui_on_tab_drop)(int *, int, int *, int) = NULL; // Tab reorder via drag and drop
 void (*ui_on_tab_context_menu)(int *, int)     = NULL; // Tab name was right clicked
@@ -835,7 +836,7 @@ int ui_line_count(char *str) {
 	int i     = 0;
 	int count = 1;
 	while (str[i] != '\0') {
-		if (str[i] == '\n')
+		if (str[i] == '\n' || str[i] == UI_SOFT_BREAK)
 			count++;
 		i++;
 	}
@@ -849,7 +850,7 @@ char *ui_extract_line_off(char *str, int line, int *off) {
 	int         line_i = 0;
 	int         i      = 0;
 	for (i = 0; str[i] != '\0'; ++i) {
-		if (str[i] == '\n') {
+		if (str[i] == '\n' || str[i] == UI_SOFT_BREAK) {
 			line_i++;
 			if (line_i > line) {
 				i++;
@@ -2460,9 +2461,11 @@ char *ui_text_input(char **value, char *label, int align, bool editable, bool li
 	if (hover) {
 		iron_mouse_set_cursor(IRON_CURSOR_IBEAM);
 	}
-	draw_set_color(hover ? theme->HOVER_COL : theme->BUTTON_COL); // Text bg
-	ui_draw_rect(false, true, current->_x + current->button_offset_y, current->_y + current->button_offset_y, current->_w - current->button_offset_y * 2,
-	             UI_BUTTON_H());
+	if (ui_text_input_box) {
+		draw_set_color(hover ? theme->HOVER_COL : theme->BUTTON_COL); // Text bg
+		ui_draw_rect(false, true, current->_x + current->button_offset_y, current->_y + current->button_offset_y, current->_w - current->button_offset_y * 2,
+		             UI_BUTTON_H());
+	}
 
 	bool released = ui_get_released(UI_ELEMENT_H());
 	if (current->submit_text_id == id && released) { // Keep editing selected text

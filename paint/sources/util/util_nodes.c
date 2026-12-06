@@ -251,6 +251,200 @@ void ui_nodes_register_socket_menu(char *type, ui_nodes_socket_menu_t menu) {
 	any_map_set(ui_nodes_socket_menus, type, m);
 }
 
+enum {
+	UI_NODES_RESIZE_LEFT   = 1,
+	UI_NODES_RESIZE_RIGHT  = 2,
+	UI_NODES_RESIZE_TOP    = 4,
+	UI_NODES_RESIZE_BOTTOM = 8
+};
+
+static i32              ui_nodes_resizing     = -1;
+static i32              ui_nodes_resize_edges = 0;
+static f32              ui_nodes_resize_from[6];
+static i32              ui_nodes_color_open = -1;
+static i32              ui_nodes_color_node = -1;
+static f32              ui_nodes_color_rgb[3];
+static ui_color_state_t ui_nodes_color_state;
+static ui_node_t       *ui_nodes_renamed     = NULL;
+static char            *ui_nodes_rename_text = NULL;
+
+static void ui_nodes_rename_box() {
+	char *name = ui_text_input(&ui_nodes_rename_text, tr("Name"), UI_ALIGN_LEFT, true, false);
+	if (ui_icon_button(tr("OK"), ICON_CHECK, UI_ALIGN_CENTER)) {
+		ui_nodes_push_undo(NULL);
+		ui_nodes_renamed->name = string_copy(name);
+		ui_box_hide();
+		ui_nodes_hwnd->redraws = 2;
+	}
+}
+
+static void ui_nodes_rename(void *_) {
+	ui_end_input();
+	ui_box_show_custom(&ui_nodes_rename_box, 400, 120, NULL, true, tr("Rename"));
+}
+
+void ui_nodes_style_menu(ui_node_t *node) {
+	if (ui_menu_button(tr("Rename"), "", ICON_EDIT)) {
+		ui_nodes_renamed     = node;
+		ui_nodes_rename_text = string_copy(node->name);
+		sys_notify_on_next_frame(&ui_nodes_rename, NULL);
+	}
+	if (ui_menu_button(tr("Color"), "", ICON_PALETTE)) {
+		ui_nodes_push_undo(NULL);
+		ui_nodes_color_open    = node->id;
+		ui_nodes_hwnd->redraws = 2;
+	}
+}
+
+// Opens the color picker of ui_nodes_style_menu, called from a custom button of the node
+void ui_nodes_style_update(ui_node_t *node) {
+	if (ui_nodes_color_open == node->id) {
+		ui_nodes_color_open   = -1;
+		ui_nodes_color_node   = node->id;
+		ui_nodes_color_rgb[0] = ui_color_r(node->color) / 255.0;
+		ui_nodes_color_rgb[1] = ui_color_g(node->color) / 255.0;
+		ui_nodes_color_rgb[2] = ui_color_b(node->color) / 255.0;
+		ui_nodes_rgba_popup(&ui_nodes_color_state, ui_nodes_color_rgb, g_ui->input_x - g_ui->_window_x, g_ui->input_y - g_ui->_window_y);
+	}
+	if (ui_nodes_color_node == node->id && !ui_nodes_popup_open()) {
+		ui_nodes_color_node = -1;
+	}
+	if (ui_nodes_color_node == node->id) {
+		node->color = color_from_floats(ui_nodes_color_rgb[0], ui_nodes_color_rgb[1], ui_nodes_color_rgb[2], 1.0);
+	}
+}
+
+// Bottom of the header line, truncated like draw_filled_rect does
+f32 ui_nodes_header_bottom(ui_node_t *node) {
+	return (int)(UI_NODE_Y(node) + UI_LINE_H() - ui_p(3)) + (int)ui_p(3);
+}
+
+static void ui_nodes_fill_corner(f32 cx, f32 cy, f32 r, f32 dir_x) {
+	i32 steps = 4;
+	for (i32 i = 0; i < steps; ++i) {
+		f32 a0 = (math_pi() / 2.0) * i / steps;
+		f32 a1 = (math_pi() / 2.0) * (i + 1) / steps;
+		draw_filled_triangle(cx, cy, cx + dir_x * math_cos(a0) * r, cy + math_sin(a0) * r, cx + dir_x * math_cos(a1) * r, cy + math_sin(a1) * r);
+	}
+}
+
+// Fills a rect with the bottom corners rounded like the node body, the corner images
+// would blend a translucent color much fainter than the rects
+void ui_nodes_fill_rounded_bottom(f32 x, f32 y, f32 w, f32 h) {
+	i32 r = g_ui->filled_round_corner_image.width;
+	if (r <= 0 || h < r || w < r * 2) {
+		draw_filled_rect(x, y, w, h);
+		return;
+	}
+	draw_filled_rect(x, y, w, h - r);
+	draw_filled_rect(x + r, y + h - r, w - r * 2, r);
+	ui_nodes_fill_corner(x + r, y + h - r, r, -1);
+	ui_nodes_fill_corner(x + w - r, y + h - r, r, 1);
+}
+
+static void ui_nodes_draw_grip(f32 x, f32 y, f32 grip) {
+	i32 r = g_ui->filled_round_corner_image.width;
+	if (r <= 0 || r * 2 > grip) {
+		draw_filled_triangle(x - grip, y, x, y - grip, x, y);
+		return;
+	}
+	draw_filled_triangle(x - grip, y, x - r, y, x - r, y - r);
+	draw_filled_triangle(x - grip, y, x - r, y - r, x, y - grip);
+	draw_filled_triangle(x - r, y - r, x, y - r, x, y - grip);
+	draw_scaled_image(&g_ui->filled_round_corner_image, x, y, -r, -r);
+}
+
+// Edges and bottom right grip of a node, height is in lines, returns true while one is hovered or dragged
+bool ui_nodes_resize(ui_node_t *node, f32 *height, f32 min_w, f32 min_h) {
+	ui_node_canvas_t *canvas = ui_nodes_get_canvas(true);
+	ui_nodes_t       *nodes  = ui_nodes_get_nodes();
+	// Whole pixels like the node body drawn by ui_draw_rect
+	f32 x    = (int)UI_NODE_X(node);
+	f32 y    = (int)UI_NODE_Y(node);
+	f32 w    = (int)UI_NODE_W(node);
+	f32 h    = (int)UI_NODE_H(canvas, node);
+	f32 grip = UI_LINE_H() * 0.6;
+	f32 edge = 5;
+	draw_set_color(node->color);
+	ui_nodes_draw_grip(x + w, y + h, grip);
+
+	i32 edges = 0;
+	if (ui_nodes_resizing == node->id) {
+		edges = ui_nodes_resize_edges;
+	}
+	else if (g_ui->input_enabled) {
+		f32  mx       = g_ui->input_x - g_ui->_window_x;
+		f32  my       = g_ui->input_y - g_ui->_window_y;
+		bool inside_x = mx >= x && mx < x + w;
+		bool inside_y = my >= y && my < y + h;
+		if (mx >= x + w - grip && mx < x + w + edge && my >= y + h - grip && my < y + h + edge) {
+			edges = UI_NODES_RESIZE_RIGHT | UI_NODES_RESIZE_BOTTOM;
+		}
+		else if (inside_y && mx >= x - edge && mx < x) {
+			edges = UI_NODES_RESIZE_LEFT;
+		}
+		else if (inside_y && mx >= x + w && mx < x + w + edge) {
+			edges = UI_NODES_RESIZE_RIGHT;
+		}
+		else if (inside_x && my >= y - edge && my < y) {
+			edges = UI_NODES_RESIZE_TOP;
+		}
+		else if (inside_x && my >= y + h && my < y + h + edge) {
+			edges = UI_NODES_RESIZE_BOTTOM;
+		}
+		if (edges != 0 && g_ui->input_started) {
+			ui_nodes_resizing       = node->id;
+			ui_nodes_resize_edges   = edges;
+			ui_nodes_resize_from[0] = g_ui->input_x;
+			ui_nodes_resize_from[1] = g_ui->input_y;
+			ui_nodes_resize_from[2] = node->x;
+			ui_nodes_resize_from[3] = node->y;
+			ui_nodes_resize_from[4] = node->width != 0 ? node->width : 140;
+			ui_nodes_resize_from[5] = *height;
+			// The canvas right edge resize and box selection stay off, nothing is selected so nothing moves
+			ui_nodes_node_resize             = NULL;
+			nodes->nodes_drag                = true;
+			nodes->nodes_selected_id->length = 0;
+			g_ui->input_started              = false;
+		}
+	}
+
+	bool horizontal = edges & (UI_NODES_RESIZE_LEFT | UI_NODES_RESIZE_RIGHT);
+	bool vertical   = edges & (UI_NODES_RESIZE_TOP | UI_NODES_RESIZE_BOTTOM);
+	if (horizontal || vertical) {
+		iron_mouse_set_cursor(horizontal && vertical ? IRON_CURSOR_SIZENWSE : horizontal ? IRON_CURSOR_SIZEWE : IRON_CURSOR_SIZENS);
+	}
+	if (ui_nodes_resizing != node->id) {
+		return edges != 0;
+	}
+	if (!g_ui->input_down) {
+		ui_nodes_resizing = -1;
+		return edges != 0;
+	}
+
+	f32 dx     = (g_ui->input_x - ui_nodes_resize_from[0]) / UI_NODES_SCALE();
+	f32 dy     = (g_ui->input_y - ui_nodes_resize_from[1]) / UI_NODES_SCALE();
+	f32 from_w = ui_nodes_resize_from[4];
+	f32 from_h = ui_nodes_resize_from[5];
+	f32 line   = UI_LINE_H() / UI_NODES_SCALE();
+	if (edges & UI_NODES_RESIZE_RIGHT) {
+		node->width = math_max(min_w, from_w + dx);
+	}
+	if (edges & UI_NODES_RESIZE_LEFT) {
+		node->width = math_max(min_w, from_w - dx);
+		node->x     = ui_nodes_resize_from[2] + from_w - node->width;
+	}
+	if (edges & UI_NODES_RESIZE_BOTTOM) {
+		*height = math_max(min_h, from_h + dy / line);
+	}
+	if (edges & UI_NODES_RESIZE_TOP) {
+		*height = math_max(min_h, from_h - dy / line);
+		node->y = ui_nodes_resize_from[3] + (from_h - *height) * line;
+	}
+	ui_nodes_hwnd->redraws = 2;
+	return true;
+}
+
 // Swaps the sockets at from and to with their links, to -1 removes the socket at from
 void ui_nodes_remap_socket(ui_node_canvas_t *canvas, ui_node_t *node, bool is_input, i32 from, i32 to) {
 	ui_node_socket_t_array_t *sockets = is_input ? node->inputs : node->outputs;

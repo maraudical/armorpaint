@@ -388,7 +388,7 @@ static bool gamepadFound  = false;
 
 static bool    cursors_initialized = false;
 static int     cursor              = 0;
-static HCURSOR cursors[5];
+static HCURSOR cursors[6];
 static bool    bg_erased = false;
 
 void iron_mouse_set_cursor(iron_cursor_t set_cursor) {
@@ -479,6 +479,7 @@ LRESULT WINAPI IronWindowsMessageProcedure(HWND hWnd, UINT msg, WPARAM wParam, L
 		cursors[2]          = LoadCursor(0, IDC_IBEAM);
 		cursors[3]          = LoadCursor(0, IDC_SIZEWE);
 		cursors[4]          = LoadCursor(0, IDC_SIZENS);
+		cursors[5]          = LoadCursor(0, IDC_SIZENWSE);
 		cursors_initialized = true;
 		return TRUE;
 	case WM_SETCURSOR:
