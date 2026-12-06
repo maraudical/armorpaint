@@ -253,6 +253,7 @@ bool                  parser_material_transform_color_space = true;
 bool                  parser_material_blur_passthrough      = false;
 bool                  parser_material_warp_passthrough      = false;
 bool                  parser_material_terrain_passthrough   = false;
+bool                  make_node_preview_uv_mesh             = false; // Draws the paint object in uv space, so position based nodes match the material
 bool                  parser_material_atlas_uv              = false; // tex_coord_atlas holds the udim atlas uv
 ui_node_canvas_t     *parser_material_start_group           = NULL;
 ui_node_t_array_t    *parser_material_start_parents         = NULL;
