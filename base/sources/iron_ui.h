@@ -603,6 +603,7 @@ extern void (*ui_nodes_on_socket_released)(int);
 extern void (*ui_nodes_on_link_drag)(int, bool);
 extern void (*ui_nodes_on_node_remove)(ui_node_t *);
 extern void (*ui_nodes_on_node_changed)(ui_node_t *);
+extern void (*ui_nodes_on_draw_links)(ui_node_canvas_t *);
 extern bool ui_nodes_grid_snap;
 extern ui_node_t *ui_nodes_node_resize;
 extern int  ui_nodes_value_decimals;
