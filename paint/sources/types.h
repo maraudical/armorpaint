@@ -674,6 +674,16 @@ typedef struct node_group {
 	struct ui_node_canvas *canvas;
 } node_group_t;
 
+// A node type whose sockets are edited from their right-click menu, see ui_nodes_register_socket_menu
+typedef struct ui_nodes_socket_menu {
+	bool inputs;  // The menu opens on input sockets
+	bool outputs; // The menu opens on output sockets
+	bool movable; // Sockets can be moved up and down
+	bool undo;    // Changes are pushed to undo
+	// Called after a socket is edited, moved or deleted (socket is NULL then), NULL marks the canvas changed
+	void (*changed)(struct ui_node *node, struct ui_node_socket *socket);
+} ui_nodes_socket_menu_t;
+
 typedef struct {
 	char           *name;
 	string_array_t *objects;
