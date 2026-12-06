@@ -70,6 +70,7 @@ void nodes_material_init() {
 	normal_node_init();
 	normal_map_node_init();
 	separate_xyz_node_init();
+	switch_node_init();
 	vector_curves_node_init();
 	vector_math2_node_init();
 	vector_rotate_node_init();

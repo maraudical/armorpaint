@@ -273,9 +273,14 @@ void ui_viewnodes_on_socket_released_group_edit_box() {
 	        tr("Value"),
 	    },
 	    3);
-	i32 type = ui_combo(&_ui_nodes_type, type_combo, tr("Type"), true, UI_ALIGN_LEFT, true);
-	if (ui_item_changed()) {
-		_ui_nodes_name = type == 0 ? tr("Color") : type == 1 ? tr("Vector") : tr("Value");
+	// Switch inputs follow the Type of their node
+	bool is_switch = string_equals(node->type, "SWITCH");
+	i32  type      = _ui_nodes_type;
+	if (!is_switch) {
+		type = ui_combo(&_ui_nodes_type, type_combo, tr("Type"), true, UI_ALIGN_LEFT, true);
+		if (ui_item_changed()) {
+			_ui_nodes_name = type == 0 ? tr("Color") : type == 1 ? tr("Vector") : tr("Value");
+		}
 	}
 	char        *name          = ui_text_input(&_ui_nodes_name, tr("Name"), UI_ALIGN_LEFT, true, false);
 	f32          min           = ui_float_input(&_ui_nodes_min, tr("Min"), UI_ALIGN_LEFT, 1000.0);
@@ -315,6 +320,9 @@ void ui_viewnodes_on_socket_released_group_edit_box() {
 		if (ui_nodes_canvas_type == CANVAS_TYPE_MESH) {
 			socket->display = type == 1 ? 1 : 0;
 		}
+		if (is_switch) {
+			switch_node_sync(node); // Index entries are named after the inputs
+		}
 		if (!is_group) {
 			ui_nodes_canvas_changed();
 		}
@@ -351,6 +359,25 @@ void ui_viewnodes_on_socket_released_group_menu_draw() {
 		}
 		sys_notify_on_next_frame(&ui_viewnodes_on_socket_released_group_edit, NULL);
 	}
+	bool is_switch = string_equals(node->type, "SWITCH");
+	if (is_switch) {
+		i32 input     = array_index_of(node->inputs, socket);
+		g_ui->enabled = input > 0;
+		if (ui_menu_button(tr("Move Up"), "", ICON_ARROW_UP)) {
+			ui_nodes_push_undo(NULL);
+			switch_node_move_input(node, input, input - 1);
+			ui_nodes_canvas_changed();
+			ui_nodes_hwnd->redraws = 2;
+		}
+		g_ui->enabled = input < node->inputs->length - 1;
+		if (ui_menu_button(tr("Move Down"), "", ICON_ARROW_DOWN)) {
+			ui_nodes_push_undo(NULL);
+			switch_node_move_input(node, input, input + 1);
+			ui_nodes_canvas_changed();
+			ui_nodes_hwnd->redraws = 2;
+		}
+		g_ui->enabled = node->inputs->length > 1; // A switch keeps at least one input
+	}
 	if (ui_menu_button(tr("Delete"), "", ICON_DELETE)) {
 		bool is_group = string_equals(node->type, "GROUP_INPUT") || string_equals(node->type, "GROUP_OUTPUT");
 		if (!is_group) {
@@ -380,6 +407,9 @@ void ui_viewnodes_on_socket_released_group_menu_draw() {
 		// Remove socket
 		array_remove(node->inputs, socket);
 		array_remove(node->outputs, socket);
+		if (is_switch) {
+			switch_node_sync(node); // Drop the entry from Index
+		}
 		if (!is_group) {
 			ui_nodes_canvas_changed();
 		}
@@ -387,6 +417,7 @@ void ui_viewnodes_on_socket_released_group_menu_draw() {
 			nodes_material_sync_sockets(node);
 		}
 	}
+	g_ui->enabled = true;
 }
 
 void ui_viewnodes_on_socket_released_group_menu(void *_) {
@@ -498,7 +529,8 @@ void ui_viewnodes_on_socket_released(i32 socket_id) {
 		i32  input = array_index_of(node->inputs, socket);
 		bool is_script_input =
 		    (string_equals(node->type, "MESH_SCRIPT") && input > 0) || string_equals(node->type, "SHADER_GPU"); // Shader node inputs and outputs
-		if (string_equals(node->type, "GROUP_INPUT") || string_equals(node->type, "GROUP_OUTPUT") || is_script_input) {
+		bool is_switch_input = string_equals(node->type, "SWITCH") && input > -1;
+		if (string_equals(node->type, "GROUP_INPUT") || string_equals(node->type, "GROUP_OUTPUT") || is_script_input || is_switch_input) {
 
 			_ui_nodes_on_socket_released_socket = socket;
 			_ui_nodes_on_socket_released_node   = node;

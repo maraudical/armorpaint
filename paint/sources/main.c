@@ -87,6 +87,7 @@
 #include "nodes_material/script_node.c"
 #include "nodes_material/separate_color_node.c"
 #include "nodes_material/separate_xyz_node.c"
+#include "nodes_material/switch_node.c"
 #include "nodes_material/shader_node.c"
 #include "nodes_material/sky_texture_node.c"
 #include "nodes_material/terrain_node.c"
