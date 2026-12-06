@@ -486,6 +486,17 @@ void ui_viewnodes_on_canvas_context_menu() {
 	g_ui->enabled = true;
 }
 
+static void ui_viewnodes_on_draw_links(ui_node_canvas_t *canvas) {
+	ui_nodes_t *nodes = ui_nodes_get_nodes();
+	for (i32 i = 0; i < nodes->nodes_selected_id->length; ++i) {
+		ui_node_t *node                               = ui_get_node(canvas->nodes, nodes->nodes_selected_id->buffer[i]);
+		void (*draw)(ui_node_canvas_t *, ui_node_t *) = node != NULL ? any_map_get(ui_nodes_selection_links, node->type) : NULL;
+		if (draw != NULL) {
+			draw(canvas, node);
+		}
+	}
+}
+
 void ui_viewnodes_on_canvas_released() {
 	if (g_ui->input_released_r && context_in_nodes() && math_abs(g_ui->input_x - g_ui->input_started_x) < 2 &&
 	    math_abs(g_ui->input_y - g_ui->input_started_y) < 2) {
@@ -1378,6 +1389,8 @@ void ui_viewnodes_init() {
 	ui_nodes_on_socket_released = ui_viewnodes_on_socket_released;
 
 	ui_nodes_on_canvas_released = ui_viewnodes_on_canvas_released;
+
+	ui_nodes_on_draw_links = ui_viewnodes_on_draw_links;
 
 	ui_nodes_on_canvas_control = ui_viewnodes_on_canvas_control;
 

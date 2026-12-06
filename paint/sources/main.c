@@ -47,6 +47,7 @@
 #include "nodes_material/blur_node.c"
 #include "nodes_material/brick_texture_node.c"
 #include "nodes_material/brightness_contrast_node.c"
+#include "nodes_material/broadcast_node.c"
 #include "nodes_material/bump_node.c"
 #include "nodes_material/camera_texture_node.c"
 #include "nodes_material/checker_texture_node.c"
@@ -283,6 +284,7 @@ void _kickstart() {
 	ui_nodes_custom_buttons             = any_map_create();
 	ui_nodes_socket_menus               = any_map_create();
 	ui_nodes_context_menus              = any_map_create();
+	ui_nodes_selection_links            = any_map_create();
 
 	box_export_channels = any_array_create_from_raw(
 	    (void *[]){

@@ -479,6 +479,98 @@ void ui_nodes_remap_socket(ui_node_canvas_t *canvas, ui_node_t *node, bool is_in
 	sockets->buffer[to]   = s;
 }
 
+bool ui_nodes_set_socket_type(ui_node_socket_t *socket, char *type) {
+	if (string_equals(socket->type, type)) {
+		return false;
+	}
+	socket->type          = type;
+	socket->color         = nodes_material_get_socket_color(type);
+	socket->default_value = nodes_material_get_socket_default_value(type);
+	return true;
+}
+
+u8_array_t *ui_nodes_enum_data(string_array_t *names) {
+	size_t len = strlen(tr("None")) + 1;
+	for (i32 i = 0; i < names->length; ++i) {
+		len += strlen(names->buffer[i]) + 1;
+	}
+	char *data = calloc(1, len);
+	for (i32 i = 0; i < names->length; ++i) {
+		if (i > 0) {
+			strcat(data, "\n");
+		}
+		strcat(data, names->buffer[i]);
+	}
+	if (data[0] == '\0') {
+		strcat(data, tr("None")); // Empty enum data falls back to the node type's list
+	}
+	u8_array_t *result = u8_array_create_from_string(data);
+	free(data);
+	return result;
+}
+
+char *ui_nodes_enum_entry(char *data, i32 index) {
+	char *entry = data;
+	for (; index > 0 && entry != NULL; --index) {
+		entry = strchr(entry, '\n');
+		if (entry != NULL) {
+			entry++;
+		}
+	}
+	if (entry == NULL) {
+		return NULL;
+	}
+	char  *end = strchr(entry, '\n');
+	size_t len = end != NULL ? (size_t)(end - entry) : strlen(entry);
+	char  *s   = string_tmp_alloc(len + 1);
+	memcpy(s, entry, len);
+	s[len] = '\0';
+	return s;
+}
+
+// Puts new data in an enum button, the selected entry is followed by its name
+bool ui_nodes_enum_update(ui_node_button_t *but, string_array_t *names) {
+	u8_array_t *data = ui_nodes_enum_data(names);
+	i32         from = (i32)but->default_value->buffer[0];
+	i32         to   = from;
+	bool        diff = but->data == NULL || strcmp((char *)but->data->buffer, (char *)data->buffer) != 0;
+	if (diff && but->data != NULL) {
+		char *name = ui_nodes_enum_entry((char *)but->data->buffer, from);
+		i32   i    = name != NULL ? string_array_index_of(names, name) : -1;
+		if (i > -1) {
+			to = i;
+		}
+	}
+	if (diff) {
+		but->data = data;
+	}
+	if (to >= names->length) {
+		to = names->length - 1;
+	}
+	if (to < 0) {
+		to = 0;
+	}
+	but->default_value->buffer[0] = to;
+	return diff || to != from;
+}
+
+void ui_nodes_draw_dashed_link(f32 x1, f32 y1, f32 x2, f32 y2) {
+	ui_t *current = ui_get_current();
+	draw_set_color(current->ops->theme->LABEL_COL);
+	i32 n = current->ops->theme->LINK_STYLE == UI_LINK_STYLE_CUBIC_BEZIER ? 32 : 1;
+	f32 xy[(32 + 1) * 2];
+	f32 cx1 = x1 + fabs(x1 - x2) / 2.0;
+	f32 cx2 = x2 - fabs(x1 - x2) / 2.0;
+	for (i32 i = 0; i <= n; ++i) { // Same curve as ui_draw_link, a straight line has only the end points
+		f32 t         = (f32)i / n;
+		f32 u         = 1.0 - t;
+		xy[i * 2]     = u * u * u * x1 + 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t * x2;
+		xy[i * 2 + 1] = u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y2;
+	}
+	f32_array_t pts = {.buffer = xy, .length = (n + 1) * 2};
+	util_draw_dashed_lines(&pts, false);
+}
+
 void ui_nodes_push_undo(ui_node_canvas_t *last_canvas) {
 	if (last_canvas == NULL) {
 		last_canvas = ui_nodes_get_canvas(true);
