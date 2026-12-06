@@ -245,6 +245,13 @@ void ui_nodes_canvas_changed() {
 	ui_nodes_recompile_mat_final = true;
 }
 
+// Gives the sockets of a node type the right-click menu with Edit, Delete and, when movable, Move Up and Move Down
+void ui_nodes_register_socket_menu(char *type, ui_nodes_socket_menu_t menu) {
+	ui_nodes_socket_menu_t *m = calloc(1, sizeof(ui_nodes_socket_menu_t));
+	*m                        = menu;
+	any_map_set(ui_nodes_socket_menus, type, m);
+}
+
 void ui_nodes_push_undo(ui_node_canvas_t *last_canvas) {
 	if (last_canvas == NULL) {
 		last_canvas = ui_nodes_get_canvas(true);

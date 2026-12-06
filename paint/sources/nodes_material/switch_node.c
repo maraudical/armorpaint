@@ -5,7 +5,7 @@
 // The choice is made when the material is parsed, so the inputs that are not
 // selected are never compiled into the shader and cost nothing.
 // Buttons: 0 Type of every socket, 1 Index with an entry per input (named after it), 2 Add a new input.
-// Inputs are added with the Add button and edited, moved or deleted from the socket's right-click menu.
+// Inputs are added with the Add button and edited, moved or deleted from the socket menu it registers.
 
 #define SWITCH_NODE_BUTTON_TYPE  0
 #define SWITCH_NODE_BUTTON_INDEX 1
@@ -61,7 +61,7 @@ static u8_array_t *switch_node_index_data(ui_node_socket_t_array_t *inputs) {
 	for (i32 i = 0; i < inputs->length; ++i) {
 		len += strlen(inputs->buffer[i]->name) + 1;
 	}
-	char *names = calloc(1, len);
+	char *names = calloc(1, len + strlen(tr("None")));
 	for (i32 i = 0; i < inputs->length; ++i) {
 		if (i > 0) {
 			strcat(names, "\n");
@@ -69,16 +69,39 @@ static u8_array_t *switch_node_index_data(ui_node_socket_t_array_t *inputs) {
 		strcat(names, inputs->buffer[i]->name);
 	}
 	if (names[0] == '\0') {
-		strcat(names, " "); // An enum without entries falls back to the node type's list
+		strcat(names, tr("None")); // An enum without entries falls back to the node type's list
 	}
 	u8_array_t *data = u8_array_create_from_string(names);
 	free(names);
 	return data;
 }
 
-// Keeps every socket on the Type, and the Index entries and value on the inputs
-// Runs each time the node is drawn and after its inputs are edited, true when something changed
-bool switch_node_sync(ui_node_t *node) {
+// The input named like entry i of the Index data, so the selection follows its input when inputs move or are deleted
+static i32 switch_node_find_entry(ui_node_t *node, char *data, i32 i) {
+	char *entry = data;
+	for (; i > 0 && entry != NULL; --i) {
+		entry = strchr(entry, '\n');
+		if (entry != NULL) {
+			entry++;
+		}
+	}
+	if (entry == NULL) {
+		return -1;
+	}
+	char  *end = strchr(entry, '\n');
+	size_t len = end != NULL ? (size_t)(end - entry) : strlen(entry);
+	for (i32 j = 0; j < node->inputs->length; ++j) {
+		char *name = node->inputs->buffer[j]->name;
+		if (strlen(name) == len && strncmp(name, entry, len) == 0) {
+			return j;
+		}
+	}
+	return -1;
+}
+
+// Keeps every socket on the Type, and the Index entries and selection on the inputs
+// Runs each time the node is drawn and after its sockets are edited, true when something changed
+static bool switch_node_sync(ui_node_t *node) {
 	bool  changed = false;
 	char *type    = switch_node_type(node);
 	for (i32 i = 0; i < node->outputs->length; ++i) {
@@ -88,49 +111,40 @@ bool switch_node_sync(ui_node_t *node) {
 		changed |= switch_node_set_socket_type(node->inputs->buffer[i], type);
 	}
 
-	ui_node_button_t *but  = node->buttons->buffer[SWITCH_NODE_BUTTON_INDEX];
-	u8_array_t       *data = switch_node_index_data(node->inputs);
+	ui_node_button_t *but   = node->buttons->buffer[SWITCH_NODE_BUTTON_INDEX];
+	u8_array_t       *data  = switch_node_index_data(node->inputs);
+	i32               index = (i32)but->default_value->buffer[0];
 	if (but->data == NULL || strcmp((char *)but->data->buffer, (char *)data->buffer) != 0) {
+		if (but->data != NULL) {
+			i32 moved = switch_node_find_entry(node, (char *)but->data->buffer, index);
+			if (moved > -1) {
+				index = moved;
+			}
+		}
 		but->data = data;
 		changed   = true;
 	}
-	i32 index = switch_node_index(node);
+	but->default_value->buffer[0] = index;
+	index                         = switch_node_index(node);
 	if ((i32)but->default_value->buffer[0] != index) {
-		but->default_value->buffer[0] = index;
-		changed                       = true;
+		changed = true;
 	}
+	but->default_value->buffer[0] = index;
 	return changed;
 }
 
-// Swaps two inputs, their links and the selected Index follow them
-void switch_node_move_input(ui_node_t *node, i32 from, i32 to) {
-	if (from < 0 || to < 0 || from >= node->inputs->length || to >= node->inputs->length || from == to) {
-		return;
-	}
-	ui_node_socket_t *s         = node->inputs->buffer[from];
-	node->inputs->buffer[from]  = node->inputs->buffer[to];
-	node->inputs->buffer[to]    = s;
-	ui_node_canvas_t *canvas    = ui_nodes_get_canvas(true);
-	for (i32 i = 0; i < canvas->links->length; ++i) {
-		ui_node_link_t *l = canvas->links->buffer[i];
-		if (l->to_id != node->id) {
-			continue;
-		}
-		if (l->to_socket == from) {
-			l->to_socket = to;
-		}
-		else if (l->to_socket == to) {
-			l->to_socket = from;
+// Called after an input is edited, moved or deleted from its socket menu
+static void switch_node_socket_changed(ui_node_t *node, ui_node_socket_t *socket) {
+	// A Type picked for one input in its Edit box becomes the Type of the node
+	if (socket != NULL && !string_equals(socket->type, switch_node_type(node))) {
+		for (i32 t = 0; t < 3; ++t) {
+			if (string_equals(socket->type, switch_node_types[t])) {
+				node->buttons->buffer[SWITCH_NODE_BUTTON_TYPE]->default_value->buffer[0] = t;
+			}
 		}
 	}
-	f32 *index = &node->buttons->buffer[SWITCH_NODE_BUTTON_INDEX]->default_value->buffer[0];
-	if ((i32)*index == from) {
-		*index = to;
-	}
-	else if ((i32)*index == to) {
-		*index = from;
-	}
-	switch_node_sync(node);
+	switch_node_sync(node); // The edited input already has the Type and keeps the value set in its Edit box
+	ui_nodes_canvas_changed();
 }
 
 static char *switch_node_input_name(ui_node_t *node) {
@@ -241,4 +255,5 @@ void switch_node_init() {
 	any_map_set(parser_material_node_vectors, "SWITCH", switch_node_vector);
 	any_map_set(parser_material_node_values, "SWITCH", switch_node_value);
 	any_map_set(ui_nodes_custom_buttons, "switch_node_add_button", switch_node_add_button);
+	ui_nodes_register_socket_menu("SWITCH", (ui_nodes_socket_menu_t){.inputs = true, .movable = true, .undo = true, .changed = switch_node_socket_changed});
 }
