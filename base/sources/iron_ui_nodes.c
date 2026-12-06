@@ -22,11 +22,11 @@ static int           ui_box_select_x = 0;
 static int           ui_box_select_y = 0;
 static const int     ui_max_buttons  = 9;
 static int           ui_node_id      = -1;
-static ui_node_t    *node_resize     = NULL;
 
 char           *ui_clipboard                             = "";
 string_array_t *ui_nodes_exclude_remove                  = NULL; // No removal for listed node types
 bool            ui_nodes_socket_released                 = false;
+ui_node_t      *ui_nodes_node_resize                     = NULL;
 string_array_t *(*ui_nodes_enum_texts)(char *)           = NULL; // Retrieve combo items for buttons of type ENUM
 any_array_t *(*ui_nodes_enum_textures)(char *)           = NULL;
 gpu_texture_t *(*ui_nodes_preview_texture)(ui_node_t *)  = NULL; // Retrieve preview image
@@ -1002,12 +1002,12 @@ void ui_node_canvas(ui_nodes_t *nodes, ui_node_canvas_t *canvas) {
 
 			iron_mouse_set_cursor(IRON_CURSOR_SIZEWE);
 			if (current->input_started) {
-				node_resize = node;
+				ui_nodes_node_resize = node;
 			}
 		}
 
 		// Drag node
-		if (current->input_enabled && node_resize == NULL &&
+		if (current->input_enabled && ui_nodes_node_resize == NULL &&
 		    ui_input_in_rect(wx + UI_NODE_X(node) - UI_LINE_H() / 2.0, wy + UI_NODE_Y(node), UI_NODE_W(node) + UI_LINE_H(), UI_LINE_H())) {
 			if (current->input_started) {
 				if (current->is_shift_down || current->is_ctrl_down) {
@@ -1155,14 +1155,14 @@ void ui_node_canvas(ui_nodes_t *nodes, ui_node_canvas_t *canvas) {
 		ui_nodes_on_canvas_released();
 	}
 
-	if (node_resize != NULL) {
+	if (ui_nodes_node_resize != NULL) {
 		iron_mouse_set_cursor(IRON_CURSOR_SIZEWE);
-		node_resize->width += current->input_dx / UI_NODES_SCALE();
-		if (node_resize->width < 140) {
-			node_resize->width = 140;
+		ui_nodes_node_resize->width += current->input_dx / UI_NODES_SCALE();
+		if (ui_nodes_node_resize->width < 140) {
+			ui_nodes_node_resize->width = 140;
 		}
 		if (current->input_released) {
-			node_resize = NULL;
+			ui_nodes_node_resize = NULL;
 		}
 	}
 	else {
@@ -1176,7 +1176,7 @@ void ui_node_canvas(ui_nodes_t *nodes, ui_node_canvas_t *canvas) {
 			draw_set_color(0xffffffff);
 		}
 		if (current->input_enabled && current->input_started && !current->is_alt_down && current_nodes->link_drag_id == -1 && !current_nodes->nodes_drag &&
-		    !current->changed && ui_input_in_rect(current->_window_x, current->_window_y, current->_window_w, current->_window_h)) {
+		    !current->changed && !current->is_scrolling && ui_input_in_rect(current->_window_x, current->_window_y, current->_window_w, current->_window_h)) {
 
 			if (ui_touch_control) {
 				ui_touch_drag = true;
