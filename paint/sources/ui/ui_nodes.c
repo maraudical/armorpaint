@@ -243,10 +243,10 @@ void ui_viewnodes_on_link_drag(i32 link_drag_id, bool is_new_link) {
 	}
 }
 
-static void ui_viewnodes_socket_changed(ui_node_t *node, ui_node_socket_t *socket) {
+static void ui_viewnodes_socket_changed(ui_node_t *node, ui_node_socket_t *socket, i32 from, i32 to) {
 	ui_nodes_socket_menu_t *menu = any_map_get(ui_nodes_socket_menus, node->type);
 	if (menu != NULL) {
-		menu->changed(node, socket);
+		menu->changed(node, socket, from, to);
 	}
 	else {
 		ui_nodes_canvas_changed();
@@ -261,27 +261,12 @@ static void ui_viewnodes_move_socket(ui_node_t *node, ui_node_socket_t *socket, 
 	if (from < 0 || to < 0 || to >= sockets->length) {
 		return;
 	}
-	ui_nodes_push_undo(NULL);
-	sockets->buffer[from]    = sockets->buffer[to];
-	sockets->buffer[to]      = socket;
-	ui_node_canvas_t *canvas = ui_nodes_get_canvas(true);
-	for (i32 i = 0; i < canvas->links->length; ++i) {
-		ui_node_link_t *l     = canvas->links->buffer[i];
-		i32            *index = NULL;
-		if (is_input && l->to_id == node->id) {
-			index = &l->to_socket;
-		}
-		else if (!is_input && l->from_id == node->id) {
-			index = &l->from_socket;
-		}
-		if (index != NULL && *index == from) {
-			*index = to;
-		}
-		else if (index != NULL && *index == to) {
-			*index = from;
-		}
+	bool is_group = string_equals(node->type, "GROUP_INPUT") || string_equals(node->type, "GROUP_OUTPUT");
+	if (!is_group) {
+		ui_nodes_push_undo(NULL);
 	}
-	ui_viewnodes_socket_changed(node, socket);
+	ui_nodes_remap_socket(ui_nodes_get_canvas(true), node, is_input, from, to);
+	ui_viewnodes_socket_changed(node, socket, from, to);
 	ui_nodes_hwnd->redraws = 2;
 }
 
@@ -358,7 +343,8 @@ void ui_viewnodes_on_socket_released_group_edit_box() {
 			socket->display = type == 1 ? 1 : 0;
 		}
 		if (!is_group) {
-			ui_viewnodes_socket_changed(node, socket);
+			i32 index = array_index_of(node->inputs, socket) > -1 ? array_index_of(node->inputs, socket) : array_index_of(node->outputs, socket);
+			ui_viewnodes_socket_changed(node, socket, index, index);
 		}
 		else {
 			nodes_material_sync_sockets(node);
@@ -435,12 +421,7 @@ void ui_viewnodes_on_socket_released_group_menu_draw() {
 		// Remove socket
 		array_remove(node->inputs, socket);
 		array_remove(node->outputs, socket);
-		if (!is_group) {
-			ui_viewnodes_socket_changed(node, NULL);
-		}
-		else {
-			nodes_material_sync_sockets(node);
-		}
+		ui_viewnodes_socket_changed(node, NULL, input > -1 ? input : output, -1);
 	}
 }
 

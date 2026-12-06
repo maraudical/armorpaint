@@ -677,8 +677,8 @@ typedef struct node_group {
 typedef struct ui_nodes_socket_menu {
 	bool inputs;
 	bool outputs;
-	// socket is NULL after a delete
-	void (*changed)(struct ui_node *node, struct ui_node_socket *socket);
+	// A moved socket went from index from to to, a deleted one has to -1 and socket NULL
+	void (*changed)(struct ui_node *node, struct ui_node_socket *socket, i32 from, i32 to);
 } ui_nodes_socket_menu_t;
 
 typedef struct {

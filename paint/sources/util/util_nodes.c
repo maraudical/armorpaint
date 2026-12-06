@@ -251,6 +251,40 @@ void ui_nodes_register_socket_menu(char *type, ui_nodes_socket_menu_t menu) {
 	any_map_set(ui_nodes_socket_menus, type, m);
 }
 
+// Swaps the sockets at from and to with their links, to -1 removes the socket at from
+void ui_nodes_remap_socket(ui_node_canvas_t *canvas, ui_node_t *node, bool is_input, i32 from, i32 to) {
+	ui_node_socket_t_array_t *sockets = is_input ? node->inputs : node->outputs;
+	if (from >= sockets->length || to >= sockets->length) {
+		return;
+	}
+	i32 i = 0;
+	while (i < canvas->links->length) {
+		ui_node_link_t *l     = canvas->links->buffer[i];
+		i32            *index = is_input && l->to_id == node->id ? &l->to_socket : !is_input && l->from_id == node->id ? &l->from_socket : NULL;
+		if (index != NULL && to == -1 && *index == from) {
+			array_splice(canvas->links, i, 1);
+			continue;
+		}
+		if (index != NULL && to == -1 && *index > from) {
+			(*index)--;
+		}
+		else if (index != NULL && to != -1 && *index == from) {
+			*index = to;
+		}
+		else if (index != NULL && to != -1 && *index == to) {
+			*index = from;
+		}
+		i++;
+	}
+	if (to == -1) {
+		array_splice(sockets, from, 1);
+		return;
+	}
+	ui_node_socket_t *s   = sockets->buffer[from];
+	sockets->buffer[from] = sockets->buffer[to];
+	sockets->buffer[to]   = s;
+}
+
 void ui_nodes_push_undo(ui_node_canvas_t *last_canvas) {
 	if (last_canvas == NULL) {
 		last_canvas = ui_nodes_get_canvas(true);
