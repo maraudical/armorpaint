@@ -1036,6 +1036,7 @@ void                      ui_nodes_update(void *_);
 void                      ui_nodes_render_popup();
 void                      ui_nodes_canvas_changed();
 void                      ui_nodes_register_socket_menu(char *type, ui_nodes_socket_menu_t menu);
+void                      ui_nodes_remap_socket(ui_node_canvas_t *canvas, ui_node_t *node, bool is_input, i32 from, i32 to);
 gpu_texture_t            *ui_nodes_draw_grid(f32 zoom);
 gpu_texture_t            *ui_nodes_get_node_preview_image(ui_node_t *n);
 void                      ui_nodes_accept_asset_drop(i32 index);

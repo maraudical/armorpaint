@@ -214,6 +214,33 @@ ui_node_socket_t *nodes_material_create_socket(ui_nodes_t *nodes, ui_node_t *nod
 	return soc;
 }
 
+static void group_node_socket_changed(ui_node_t *node, ui_node_socket_t *socket, i32 from, i32 to) {
+	if (from != to) {
+		char                     *name     = ui_nodes_group_stack->buffer[ui_nodes_group_stack->length - 1]->canvas->name;
+		bool                      is_input = string_equals(node->type, "GROUP_INPUT");
+		ui_node_canvas_t_array_t *canvases = ui_nodes_canvas_type == CANVAS_TYPE_MESH ? nodes_mesh_canvases() : any_array_create(0);
+		if (ui_nodes_canvas_type != CANVAS_TYPE_MESH) {
+			for (i32 i = 0; i < g_project->_->materials->length; ++i) {
+				any_array_push(canvases, g_project->_->materials->buffer[i]->canvas);
+			}
+			for (i32 i = 0; i < g_project->_->material_groups->length; ++i) {
+				any_array_push(canvases, g_project->_->material_groups->buffer[i]->canvas);
+			}
+		}
+		for (i32 i = 0; i < canvases->length; ++i) {
+			ui_node_canvas_t *canvas = canvases->buffer[i];
+			for (i32 j = 0; j < canvas->nodes->length; ++j) {
+				ui_node_t *n = canvas->nodes->buffer[j];
+				if (string_equals(n->type, "GROUP") && string_equals(n->name, name)) {
+					ui_nodes_remap_socket(canvas, n, is_input, from, to);
+				}
+			}
+		}
+		array_delete(canvases);
+	}
+	nodes_material_sync_sockets(node);
+}
+
 void group_node_init() {
 
 	ui_node_t *group_node_def = ui_node_create(
@@ -247,4 +274,6 @@ void group_node_init() {
 	any_map_set(ui_nodes_custom_buttons, "nodes_material_new_group_button", nodes_material_new_group_button);
 	any_map_set(ui_nodes_custom_buttons, "nodes_material_group_input_button", nodes_material_group_input_button);
 	any_map_set(ui_nodes_custom_buttons, "nodes_material_group_output_button", nodes_material_group_output_button);
+	ui_nodes_register_socket_menu("GROUP_INPUT", (ui_nodes_socket_menu_t){.outputs = true, .changed = group_node_socket_changed});
+	ui_nodes_register_socket_menu("GROUP_OUTPUT", (ui_nodes_socket_menu_t){.inputs = true, .changed = group_node_socket_changed});
 }
