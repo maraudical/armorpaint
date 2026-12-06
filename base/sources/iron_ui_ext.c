@@ -14,7 +14,17 @@ static int          text_area_selection_start     = -1;
 static int          text_area_selection_start_col = 0;
 static double       text_area_last_click_time     = 0.0;
 static int          text_area_last_click_line     = -1;
+static int          text_area_clicks              = 0;
+static ui_id_t      text_area_drag_id             = 0;
+static int          text_area_anchor_line         = 0;
+static int          text_area_anchor_col          = 0;
+static int          text_area_caret_line          = 0;
+static int          text_area_caret_col           = 0;
+static int          text_area_wrap_cursor         = 0;
+static int          text_area_wrap_anchor         = 0;
 bool                ui_text_area_line_numbers     = false;
+float               ui_text_area_min_h            = 0.0;
+bool                ui_text_area_wrap_line_breaks = false; // Return adds a line break to word wrapped text instead of only ending the edit
 bool                ui_text_area_scroll_past_end  = false;
 ui_text_coloring_t *ui_text_area_coloring         = NULL;
 char               *ui_text_area_search           = NULL;
@@ -511,24 +521,56 @@ static bool ui_text_area_is_word_char(char c) {
 	return c == '_' || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 
-static void ui_text_area_select_word(ui_t *current) {
-	char *text = current->text_selected;
+static void ui_text_area_word_bounds(char *text, int pos, int *start, int *end) {
 	int   len  = (int)strlen(text);
-	int   pos  = current->cursor_x > len ? len : current->cursor_x;
+	*start     = pos;
+	*end       = pos;
 	if (!(pos < len && ui_text_area_is_word_char(text[pos])) && !(pos > 0 && ui_text_area_is_word_char(text[pos - 1]))) {
 		return;
 	}
-	int start = pos;
-	while (start > 0 && ui_text_area_is_word_char(text[start - 1])) {
-		start--;
+	while (*start > 0 && ui_text_area_is_word_char(text[*start - 1])) {
+		(*start)--;
 	}
-	int end = pos;
-	while (end < len && ui_text_area_is_word_char(text[end])) {
-		end++;
+	while (*end < len && ui_text_area_is_word_char(text[*end])) {
+		(*end)++;
 	}
-	current->highlight_anchor = start;
-	current->cursor_x         = end;
-	current->cursor_sticky_x  = end;
+}
+
+static void ui_text_area_mouse(ui_t *current, char *lines, int line_count, int *line, int *col) {
+	int l      = (int)floorf((current->input_y - current->_window_y - current->_y) / UI_ELEMENT_H());
+	l          = l < 0 ? 0 : l >= line_count ? line_count - 1 : l;
+	char *text = ui_extract_line(lines, l);
+	int   len  = (int)strlen(text);
+	float x    = current->input_x - (current->_window_x + current->_x + UI_TEXT_OFFSET());
+	float w    = 0;
+	int   c    = 0;
+	while (c < len) {
+		float cw = draw_sub_string_width(current->ops->font, current->font_size, text, c, c + 1);
+		if (w + cw / 2 > x) {
+			break;
+		}
+		w += cw;
+		c++;
+	}
+	*line = l;
+	*col  = c;
+}
+
+static void ui_text_area_select(ui_t *current, char *lines, int *line_index) {
+	char *line               = ui_extract_line(lines, text_area_caret_line);
+	(*line_index)            = text_area_caret_line;
+	current->cursor_x        = text_area_caret_col;
+	current->cursor_sticky_x = text_area_caret_col;
+	if (text_area_anchor_line == text_area_caret_line) {
+		text_area_selection_start = -1;
+		current->highlight_anchor = text_area_anchor_col;
+	}
+	else {
+		text_area_selection_start     = text_area_anchor_line;
+		text_area_selection_start_col = text_area_anchor_col;
+		current->highlight_anchor     = text_area_anchor_line < text_area_caret_line ? 0 : (int)strlen(line);
+	}
+	strcpy(current->text_selected, line);
 }
 
 void ui_text_area_clear_selection() {
@@ -596,7 +638,7 @@ static int ui_line_pos(char *str, int line) {
 	int i            = 0;
 	int current_line = 0;
 	while (str[i] != '\0' && current_line < line) {
-		if (str[i] == '\n') {
+		if (str[i] == '\n' || str[i] == UI_SOFT_BREAK) {
 			current_line++;
 		}
 		i++;
@@ -607,83 +649,74 @@ static int ui_line_pos(char *str, int line) {
 static char *lines_buffer = NULL;
 static int   lines_size   = 0;
 
-static void ui_append_capped(char *dst, char *src, int cap) {
-	int len   = strlen(dst);
-	int count = strlen(src);
-	if (len + count > cap - 1) {
-		count = cap - 1 - len;
+// Line and column of a char offset, an offset at a line end stays on that line
+static void ui_text_area_line_col(char *lines, int pos, int *line, int *col) {
+	int start = 0;
+	int i     = 0;
+	*line     = 0;
+	for (; i < pos && lines[i] != '\0'; ++i) {
+		if (lines[i] == '\n' || lines[i] == UI_SOFT_BREAK) {
+			(*line)++;
+			start = i + 1;
+		}
 	}
-	if (count <= 0) {
-		return;
-	}
-	memcpy(dst + len, src, count);
-	dst[len + count] = '\0';
+	*col = i - start;
 }
 
+// Each paragraph is wrapped on its own, a soft break takes the place of a space so offsets into the text stay the same
 void ui_text_area_word_wrap(char *lines, char **value, int *line_index, bool selected) {
 	ui_t *current    = ui_get_current();
-	bool  cursor_set = false;
-	int   cursor_pos = current->cursor_x;
-	for (int i = 0; i < (*line_index); ++i) {
-		cursor_pos += strlen(ui_extract_line(lines, i)) + 1; // + '\n'
+	float spacew     = draw_string_width(current->ops->font, current->font_size, " ");
+	float max_w      = current->_w - 10;
+	char *text       = string_copy(lines);
+	char  word[UI_TEXT_MAX];
+	float line_w = 0.0;
+	int   start  = 0;
+	for (int i = 0;; ++i) {
+		char c = text[i];
+		if (c != ' ' && c != UI_SOFT_BREAK && c != '\n' && c != '\0') {
+			continue;
+		}
+		int len = i - start < UI_TEXT_MAX - 1 ? i - start : UI_TEXT_MAX - 1;
+		memcpy(word, text + start, len);
+		word[len]    = '\0';
+		float word_w = draw_string_width(current->ops->font, current->font_size, word);
+		if (start > 0 && text[start - 1] != '\n') {
+			bool wrap        = line_w > 0 && line_w + spacew + word_w > max_w;
+			lines[start - 1] = wrap ? UI_SOFT_BREAK : ' ';
+			line_w           = wrap ? 0 : line_w + spacew;
+		}
+		line_w += word_w;
+		if (c == '\n') {
+			line_w = 0.0;
+		}
+		if (c == '\0') {
+			break;
+		}
+		start = i + 1;
 	}
-	bool anchor_set = false;
-	int  anchor_pos = current->highlight_anchor;
-	for (int i = 0; i < (*line_index); ++i) {
-		anchor_pos += strlen(ui_extract_line(lines, i)) + 1;
-	}
-	int  word_count = ui_word_count(lines);
-	char line[UI_TEXT_MAX];
-	line[0] = '\0';
-	char new_lines[UI_TEXT_MAX];
-	new_lines[0] = '\0';
-
-	for (int i = 0; i < word_count; ++i) {
-		char *w      = ui_extract_word(lines, i);
-		float spacew = draw_string_width(current->ops->font, current->font_size, " ");
-		float wordw  = spacew + draw_string_width(current->ops->font, current->font_size, w);
-		float linew  = wordw + draw_string_width(current->ops->font, current->font_size, line);
-		if (linew > current->_w - 10 && linew > wordw) {
-			if (new_lines[0] != '\0') {
-				ui_append_capped(new_lines, "\n", UI_TEXT_MAX);
-			}
-			ui_append_capped(new_lines, line, UI_TEXT_MAX);
-			line[0] = '\0';
-		}
-
-		if (line[0] == '\0') {
-			ui_append_capped(line, w, UI_TEXT_MAX);
-		}
-		else {
-			ui_append_capped(line, " ", UI_TEXT_MAX);
-			ui_append_capped(line, w, UI_TEXT_MAX);
-		}
-
-		int new_line_count = new_lines[0] == '\0' ? 0 : ui_line_count(new_lines);
-		int lines_len      = new_line_count;
-		for (int i = 0; i < new_line_count; ++i) {
-			lines_len += strlen(ui_extract_line(new_lines, i));
-		}
-
-		if (selected && !cursor_set && cursor_pos <= lines_len + strlen(line)) {
-			cursor_set        = true;
-			(*line_index)     = new_line_count;
-			current->cursor_x = cursor_pos - lines_len;
-		}
-		if (selected && !anchor_set && anchor_pos <= lines_len + strlen(line)) {
-			anchor_set                = true;
-			current->highlight_anchor = anchor_pos - lines_len;
-		}
-	}
-	if (new_lines[0] != '\0') {
-		ui_append_capped(new_lines, "\n", UI_TEXT_MAX);
-	}
-	ui_append_capped(new_lines, line, UI_TEXT_MAX);
+	free(text);
 	if (selected) {
-		(*value) = string_copy(ui_extract_line(new_lines, (*line_index)));
+		int anchor_line;
+		ui_text_area_line_col(lines, text_area_wrap_cursor, line_index, &current->cursor_x);
+		ui_text_area_line_col(lines, text_area_wrap_anchor, &anchor_line, &current->highlight_anchor);
+		(*value) = string_copy(ui_extract_line(lines, (*line_index)));
 		strcpy(current->text_selected, (*value));
 	}
-	strcpy(lines, new_lines);
+}
+
+// Narrowest text area the word wrap fits every word in, a word is never split
+float ui_text_area_word_wrap_w(char *text) {
+	ui_t *current = ui_get_current();
+	float w       = 0.0;
+	int   count   = ui_word_count(text);
+	for (int i = 0; i < count; ++i) {
+		float wordw = draw_string_width(current->ops->font, current->font_size, ui_extract_word(text, i));
+		if (wordw > w) {
+			w = wordw;
+		}
+	}
+	return w + draw_string_width(current->ops->font, current->font_size, " ") + 10;
 }
 
 void ui_text_area_draw_line_numbers(int line_count) {
@@ -758,7 +791,8 @@ char *ui_text_area(char **value, int *line_index, int align, bool editable, char
 	// Lines are edited in a scratch copy, the text of the caller is left untouched
 	char *scratch    = string_replace_all((*value), "\t", "    ");
 	(*value)         = scratch;
-	bool selected    = current->text_selected_id == ui_widget_id(value, UI_ID_TEXT); // Text being edited
+	ui_id_t widget_id = ui_widget_id(value, UI_ID_TEXT);
+	bool    selected  = current->text_selected_id == widget_id;                       // Text being edited
 	current->next_id = 0;                                                            // Internal labels must not consume the text areas identity
 
 	// Tighter line spacing
@@ -797,15 +831,86 @@ char *ui_text_area(char **value, int *line_index, int align, bool editable, char
 	int  active_line_len = selected ? (int)strlen(ui_extract_line(lines, (*line_index))) : 0;
 
 	ui_theme_t *theme = current->ops->theme;
+	float       area_y = current->_y;
+	float       area_h = line_count * UI_ELEMENT_H() > ui_text_area_min_h ? line_count * UI_ELEMENT_H() : ui_text_area_min_h;
 	draw_set_color(theme->SEPARATOR_COL); // Background
 	ui_draw_rect(true, true, current->_x + current->button_offset_y, current->_y + current->button_offset_y, current->_w - current->button_offset_y * 2,
-	             line_count * UI_ELEMENT_H() - current->button_offset_y * 2);
+	             area_h - current->button_offset_y * 2);
 
 	ui_text_coloring_t *_text_coloring = current->text_coloring;
 	current->text_coloring             = ui_text_area_coloring;
 
+	if (ui_get_hover(area_h)) {
+		iron_mouse_set_cursor(IRON_CURSOR_IBEAM);
+	}
 	if (current->input_started) {
 		text_area_selection_start = -1;
+	}
+
+	bool mouse_select = false;
+	if (current->input_started && ui_get_hover(area_h)) {
+		int line, col;
+		ui_text_area_mouse(current, lines, line_count, &line, &col);
+		double now                = iron_time();
+		bool   repeat             = now - text_area_last_click_time < 0.4 && text_area_last_click_line == line;
+		text_area_clicks          = repeat && text_area_clicks < 3 ? text_area_clicks + 1 : repeat ? 3 : 1;
+		text_area_last_click_time = now;
+		text_area_last_click_line = line;
+		if (text_area_clicks == 1 && !(selected && current->is_shift_down)) {
+			text_area_anchor_line = line;
+			text_area_anchor_col  = col;
+		}
+		text_area_caret_line = line;
+		text_area_caret_col  = col;
+		if (text_area_clicks == 2) {
+			ui_text_area_word_bounds(ui_extract_line(lines, line), col, &text_area_anchor_col, &text_area_caret_col);
+		}
+		else if (text_area_clicks == 3) { // The paragraph, lines joined by soft breaks
+			text_area_anchor_line = line;
+			text_area_caret_line  = line;
+			while (text_area_anchor_line > 0 && lines[ui_line_pos(lines, text_area_anchor_line) - 1] == UI_SOFT_BREAK) {
+				text_area_anchor_line--;
+			}
+			while (text_area_caret_line < line_count - 1 && lines[ui_line_pos(lines, text_area_caret_line + 1) - 1] == UI_SOFT_BREAK) {
+				text_area_caret_line++;
+			}
+			text_area_anchor_col = 0;
+			text_area_caret_col  = (int)strlen(ui_extract_line(lines, text_area_caret_line));
+		}
+		if (!selected) {
+			ui_set_next_id(text_id);
+			ui_start_text_edit(value, UI_ALIGN_LEFT);
+			current->next_id = 0;
+			selected         = true;
+		}
+		text_area_drag_id     = widget_id;
+		mouse_select          = true;
+		current->is_scrolling = true; // The drag selects text, like a slider it keeps other actions off
+	}
+	else if (text_area_drag_id == widget_id) {
+		// Releasing the mouse deselects the text, editing goes on with the dragged selection
+		if (!current->input_down && current->submit_text_id == widget_id) {
+			current->text_selected_id  = widget_id;
+			current->submit_text_id    = 0;
+			current->text_to_submit[0] = '\0';
+			current->is_typing         = true;
+			selected                   = true;
+		}
+		if (text_area_clicks == 1 && current->input_down && (current->input_dx != 0 || current->input_dy != 0)) {
+			ui_text_area_mouse(current, lines, line_count, &text_area_caret_line, &text_area_caret_col);
+		}
+		mouse_select = selected;
+		if (!current->input_down) {
+			text_area_drag_id = 0;
+		}
+	}
+	if (mouse_select) {
+		ui_text_area_select(current, lines, line_index);
+		// The word wrap copy only fits the line that was active before
+		if ((*value) != scratch) {
+			free((*value));
+			(*value) = scratch;
+		}
 	}
 
 	int  lines_off         = 0;
@@ -819,7 +924,6 @@ char *ui_text_area(char **value, int *line_index, int align, bool editable, char
 		// Text input
 		if ((!selected && ui_get_hover(UI_ELEMENT_H())) || (selected && i == (*line_index))) {
 			(*line_index)      = i; // Set active line
-			bool line_released = ui_get_released(UI_ELEMENT_H());
 			strcpy((*value), line);
 			current->submit_text_id = 0;
 			// Suppress cut / paste / select-all in ui_update_text_edit for multi-line handling
@@ -866,18 +970,6 @@ char *ui_text_area(char **value, int *line_index, int align, bool editable, char
 			}
 			current->is_a_down = _is_a_down;
 			current->key_char  = _key_char;
-			if (line_released) { // Double click word select
-				double now = iron_time();
-				if (now - text_area_last_click_time < 0.3 && text_area_last_click_line == i) {
-					text_area_selection_start = -1;
-					ui_text_area_select_word(current);
-					text_area_last_click_time = 0.0;
-				}
-				else {
-					text_area_last_click_time = now;
-				}
-				text_area_last_click_line = i;
-			}
 			if (selected && current->key_code != KEY_CODE_RETURN && current->key_code != KEY_CODE_ESCAPE &&
 			    strcmp(line, current->text_selected) != 0) { // Edit text - defer to after loop
 				edit_line_pos     = ui_line_pos(lines, i);
@@ -928,6 +1020,9 @@ char *ui_text_area(char **value, int *line_index, int align, bool editable, char
 		current->_y -= UI_ELEMENT_OFFSET();
 	}
 	current->_y += UI_ELEMENT_OFFSET();
+	if (current->_y < area_y + area_h + UI_ELEMENT_OFFSET()) {
+		current->_y = area_y + area_h + UI_ELEMENT_OFFSET();
+	}
 	current->text_coloring = _text_coloring;
 
 	if (edit_line_pos >= 0) { // Apply edit after loop to avoid flickering
@@ -988,7 +1083,7 @@ char *ui_text_area(char **value, int *line_index, int align, bool editable, char
 				memcpy(ui_text_to_copy + copied, ln + col_start, len);
 				copied += len;
 				if (i < sel_bot_line && !copy_truncated) {
-					ui_text_to_copy[copied++] = '\n';
+					ui_text_to_copy[copied++] = lines[ui_line_pos(lines, i + 1) - 1] == UI_SOFT_BREAK ? ' ' : '\n';
 				}
 			}
 			ui_text_to_copy[copied] = '\0';
@@ -1110,13 +1205,13 @@ char *ui_text_area(char **value, int *line_index, int align, bool editable, char
 			}
 		}
 		// New line
-		if (editable && current->key_code == KEY_CODE_RETURN && !word_wrap) {
+		if (editable && current->key_code == KEY_CODE_RETURN && (!word_wrap || ui_text_area_wrap_line_breaks)) {
 			(*line_index)++;
 			ui_insert_char_at(lines, ui_line_pos(lines, (*line_index) - 1) + current->cursor_x, '\n');
 			// Auto indent
 			char *prev_line = ui_extract_line(lines, (*line_index) - 1);
 			int   indent    = 0;
-			while (prev_line[indent] == ' ') {
+			while (!word_wrap && prev_line[indent] == ' ') {
 				indent++;
 			}
 			int new_line_pos = ui_line_pos(lines, (*line_index));
@@ -1152,6 +1247,19 @@ char *ui_text_area(char **value, int *line_index, int align, bool editable, char
 			current->cursor_sticky_x  = current->cursor_x;
 		}
 		strcpy(current->text_selected, ui_extract_line(lines, (*line_index)));
+	}
+
+	if (word_wrap) {
+		if (current->text_selected_id == widget_id) {
+			text_area_wrap_cursor = ui_line_pos(lines, (*line_index)) + current->cursor_x;
+			text_area_wrap_anchor = ui_line_pos(lines, (*line_index)) + current->highlight_anchor;
+		}
+		// The text handed back has spaces where the wrap broke lines
+		for (char *c = lines; *c != '\0'; ++c) {
+			if (*c == UI_SOFT_BREAK) {
+				*c = ' ';
+			}
+		}
 	}
 
 	line_theme->ELEMENT_H        = _ELEMENT_H;

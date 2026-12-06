@@ -71,6 +71,8 @@ void nodes_material_init() {
 	normal_map_node_init();
 	separate_xyz_node_init();
 	switch_node_init();
+	sticky_note_node_init();
+	backdrop_node_init();
 	vector_curves_node_init();
 	vector_math2_node_init();
 	vector_rotate_node_init();
