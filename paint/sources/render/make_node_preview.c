@@ -7,31 +7,48 @@ node_shader_context_t *make_node_preview_run(material_t *data, ui_node_t *node, 
 	props->name                  = context_id;
 	props->depth_write           = false;
 	props->compare_mode          = "always";
-	props->cull_mode             = "clockwise";
+	props->cull_mode             = make_node_preview_uv_mesh ? "none" : "clockwise";
 	props->vertex_elements       = any_array_create_from_raw(
 	    (void *[]){
 	        vertex_element_create("pos", "short4norm"),
 	        vertex_element_create("nor", "short2norm"),
 	        vertex_element_create("tex", "short2norm"),
-	        vertex_element_create("col", "short4norm"),
 	    },
-	    4);
+	    3);
+	char *format             = parser_material_terrain_passthrough ? "RGBA128" : make_node_preview_uv_mesh ? "RGBA64" : "RGBA32"; // Terrain height
 	props->color_attachments = any_array_create_from_raw(
 	    (void *[]){
-	        parser_material_terrain_passthrough ? "RGBA128" : "RGBA32", // Terrain height
+	        format,
 	    },
 	    1);
 	node_shader_context_t *con_mesh = node_shader_context_create(data, props);
 
-	con_mesh->allow_vcols = true;
+	mesh_data_t *mesh     = g_context->paint_object->data;
+	bool         has_col  = mesh_data_get_vertex_array(mesh, "col") != NULL;
+	bool         has_tex1 = mesh_data_get_vertex_array(mesh, "tex1") != NULL;
+	// The vertex layout has to match the drawn buffer, the preview quad carries colors
+	if (!make_node_preview_uv_mesh || has_col) {
+		node_shader_context_add_elem(con_mesh, "col", "short4norm");
+	}
+	if (make_node_preview_uv_mesh && has_tex1) {
+		node_shader_context_add_elem(con_mesh, "tex1", "short2norm");
+	}
+
+	con_mesh->allow_vcols = !make_node_preview_uv_mesh || has_col;
 
 	node_shader_t *kong = node_shader_context_make_kong(con_mesh);
 
-	node_shader_write_attrib_vert(kong, "output.pos = float4(input.pos.xy * 3.0, 0.0, 1.0);");
-	node_shader_write_attrib_vert(kong, "float2 madd = float2(0.5, 0.5);");
 	node_shader_add_out(kong, "float2 tex_coord");
-	node_shader_write_attrib_vert(kong, "output.tex_coord = output.pos.xy * madd + madd;");
-	node_shader_write_attrib_vert(kong, "output.tex_coord.y = 1.0 - output.tex_coord.y;");
+	if (make_node_preview_uv_mesh) {
+		node_shader_write_attrib_vert(kong, "output.pos = float4(input.tex.x * 2.0 - 1.0, (1.0 - input.tex.y) * 2.0 - 1.0, 0.0, 1.0);");
+		node_shader_write_attrib_vert(kong, "output.tex_coord = input.tex;");
+	}
+	else {
+		node_shader_write_attrib_vert(kong, "output.pos = float4(input.pos.xy * 3.0, 0.0, 1.0);");
+		node_shader_write_attrib_vert(kong, "float2 madd = float2(0.5, 0.5);");
+		node_shader_write_attrib_vert(kong, "output.tex_coord = output.pos.xy * madd + madd;");
+		node_shader_write_attrib_vert(kong, "output.tex_coord.y = 1.0 - output.tex_coord.y;");
+	}
 	node_shader_write_attrib_frag(kong, "float2 tex_coord = input.tex_coord;");
 
 	parser_material_init();

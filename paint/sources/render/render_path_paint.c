@@ -1583,8 +1583,7 @@ static gpu_texture_t *render_path_paint_dilate_get_temp(gpu_texture_t *t) {
 	return render_path_paint_dilate_temp;
 }
 
-static void render_path_paint_dilate_compute(char *target) {
-	gpu_texture_t       *t      = ((render_target_t *)any_map_get(render_path_render_targets, target))->_image;
+static void render_path_paint_dilate_texture(gpu_texture_t *t) {
 	gpu_texture_t       *temp   = render_path_paint_dilate_get_temp(t);
 	gpu_texture_format_t format = t->format;
 	render_path_paint_dilate_load(format);
@@ -1600,6 +1599,25 @@ static void render_path_paint_dilate_compute(char *target) {
 	gpu_compute_set_texture(1, render_path_paint_dilate_index);
 	gpu_compute_set_texture(2, temp);
 	gpu_compute_dispatch(t->width, t->height);
+}
+
+static void render_path_paint_dilate_compute(char *target) {
+	render_path_paint_dilate_texture(((render_target_t *)any_map_get(render_path_render_targets, target))->_image);
+}
+
+void render_path_paint_dilate_image(gpu_texture_t *t) {
+	if (g_config->dilate_radius > 0 && !g_context->paint2d) {
+		util_uv_cache_dilate_map();
+		layers_make_temp_img();
+		if (_render_path_current_image != NULL) {
+			render_path_end();
+		}
+		if (gpu_in_use || !render_path_paint_dilate_ready) {
+			return;
+		}
+		render_path_paint_dilate_update_index();
+		render_path_paint_dilate_texture(t);
+	}
 }
 
 void render_path_paint_dilate(bool base, bool nor_pack) {
