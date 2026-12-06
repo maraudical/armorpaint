@@ -20,6 +20,8 @@ i32               ui_nodes_last_node_selected_id = -1;
 bool              ui_nodes_release_link          = false;
 bool              ui_nodes_is_node_menu_op       = false;
 gpu_texture_t    *ui_nodes_grid                  = NULL;
+static f32        ui_nodes_grid_x                = 0.0;
+static f32        ui_nodes_grid_y                = 0.0;
 bool              ui_nodes_controls_down         = false;
 static char      *ui_nodes_canvas_name_prev      = NULL;
 ui_node_link_t   *_ui_nodes_on_link_drag_link_drag;
@@ -429,6 +431,11 @@ void ui_viewnodes_on_socket_released_group_menu(void *_) {
 	ui_menu_draw(&ui_viewnodes_on_socket_released_group_menu_draw, -1, -1);
 }
 
+void ui_nodes_draw_canvas_grid() {
+	draw_set_color(0xffffffff);
+	draw_image(ui_nodes_grid, ui_nodes_grid_x, ui_nodes_grid_y);
+}
+
 void ui_viewnodes_on_canvas_context_menu() {
 	ui_node_t *selected = _ui_nodes_on_canvas_released_selected;
 	g_ui->_y += 1;
@@ -463,6 +470,10 @@ void ui_viewnodes_on_canvas_context_menu() {
 			ui_dock_redraw(TAB_AREA_STATUS);
 		}
 	}
+	void (*context_menu)(ui_node_t *) = selected != NULL ? any_map_get(ui_nodes_context_menus, selected->type) : NULL;
+	if (context_menu != NULL) {
+		context_menu(selected);
+	}
 	if (ui_nodes_canvas_type != CANVAS_TYPE_MESH && ui_menu_button(tr("Capture Output"), "", ICON_PHOTO)) {
 		sys_notify_on_next_frame(&ui_viewnodes_on_canvas_capture_output, NULL);
 	}
@@ -483,7 +494,7 @@ void ui_viewnodes_on_canvas_released() {
 		ui_nodes_t       *nodes    = ui_nodes_get_nodes();
 		ui_node_canvas_t *canvas   = ui_nodes_get_canvas(true);
 		ui_node_t        *selected = NULL;
-		for (i32 i = 0; i < canvas->nodes->length; ++i) {
+		for (i32 i = canvas->nodes->length - 1; i >= 0; --i) {
 			ui_node_t *node = canvas->nodes->buffer[i];
 			if (ui_input_in_rect(g_ui->_window_x + UI_NODE_X(node), g_ui->_window_y + UI_NODE_Y(node), UI_NODE_W(node), UI_NODE_H(canvas, node))) {
 				selected = node;
@@ -1056,6 +1067,8 @@ void ui_nodes_update(void *_) {
 		f32                  x               = math_fmod(UI_NODES_PAN_X() + pending_control->pan_x, step) - step;
 		f32                  y               = math_fmod(UI_NODES_PAN_Y() + pending_control->pan_y, step) - step;
 		draw_image(ui_nodes_grid, x, y);
+		ui_nodes_grid_x = x;
+		ui_nodes_grid_y = y;
 
 		// Undo
 		if (g_ui->input_started || g_ui->is_key_pressed) {

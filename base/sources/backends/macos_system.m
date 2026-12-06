@@ -565,6 +565,11 @@ void iron_mouse_set_cursor(iron_cursor_t cursor_index) {
 	else if (cursor_index == IRON_CURSOR_SIZENS) {
 		[[NSCursor resizeUpDownCursor] set];
 	}
+	else if (cursor_index == IRON_CURSOR_SIZENWSE) {
+		// No public diagonal cursor before macOS 15, GLFW uses the same private one
+		SEL sel = NSSelectorFromString(@"_windowResizeNorthWestSouthEastCursor");
+		[([NSCursor respondsToSelector:sel] ? [NSCursor performSelector:sel] : [NSCursor crosshairCursor]) set];
+	}
 	else {
 		[[NSCursor arrowCursor] set];
 	}

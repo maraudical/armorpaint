@@ -1126,6 +1126,8 @@ async function init() {
 			        canvas.style.cursor = 'ew-resize';
 		        else if (i == 4) // sizens
 			        canvas.style.cursor = 'ns-resize';
+		        else if (i == 5) // sizenwse
+			        canvas.style.cursor = 'nwse-resize';
 			},
 			js_mouse_show : function() {
 		        canvas.style.cursor = 'default';

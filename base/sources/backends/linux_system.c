@@ -1277,6 +1277,9 @@ void iron_mouse_set_cursor(iron_cursor_t cursor_index) {
 	else if (cursor_index == IRON_CURSOR_SIZENS) {
 		cursor = XcursorLibraryLoadCursor(x11_ctx.display, "sb_v_double_arrow");
 	}
+	else if (cursor_index == IRON_CURSOR_SIZENWSE) {
+		cursor = XcursorLibraryLoadCursor(x11_ctx.display, "bottom_right_corner");
+	}
 	else {
 		cursor = XcursorLibraryLoadCursor(x11_ctx.display, "left_ptr"); // "arrow"
 	}
