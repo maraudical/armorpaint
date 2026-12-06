@@ -37,6 +37,7 @@ void (*ui_nodes_on_socket_released)(int)                 = NULL;
 void (*ui_nodes_on_link_drag)(int, bool)                 = NULL;
 void (*ui_nodes_on_node_remove)(ui_node_t *)             = NULL;
 void (*ui_nodes_on_node_changed)(ui_node_t *)            = NULL;
+void (*ui_nodes_on_draw_links)(ui_node_canvas_t *)       = NULL; // Drawn over the links, under the nodes
 bool ui_nodes_grid_snap                                  = true;
 int  ui_nodes_grid_snap_w                                = 40;
 int  ui_nodes_value_decimals                             = 3; // Decimals of the values in nodes
@@ -980,6 +981,9 @@ void ui_node_canvas(ui_nodes_t *nodes, ui_node_canvas_t *canvas) {
 		}
 
 		ui_draw_link(from_x - wx, from_y - wy, to_x - wx, to_y - wy, selected);
+	}
+	if (ui_nodes_on_draw_links != NULL) {
+		ui_nodes_on_draw_links(canvas);
 	}
 
 	for (int i = 0; i < canvas->nodes->length; ++i) {

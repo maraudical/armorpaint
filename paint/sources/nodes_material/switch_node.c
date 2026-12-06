@@ -40,88 +40,24 @@ char *switch_node_value(ui_node_t *node, ui_node_socket_t *socket) {
 	return parser_material_parse_value_input(node->inputs->buffer[switch_node_index(node)], false);
 }
 
-static bool switch_node_set_socket_type(ui_node_socket_t *s, char *type) {
-	if (string_equals(s->type, type)) {
-		return false;
-	}
-	s->type          = type;
-	s->color         = nodes_material_get_socket_color(type);
-	s->default_value = nodes_material_get_socket_default_value(type);
-	return true;
-}
-
-static u8_array_t *switch_node_index_data(ui_node_socket_t_array_t *inputs) {
-	size_t len = 2;
+static string_array_t *switch_node_input_names(ui_node_socket_t_array_t *inputs) {
+	string_array_t *names = string_array_create(0);
 	for (i32 i = 0; i < inputs->length; ++i) {
-		len += strlen(inputs->buffer[i]->name) + 1;
+		string_array_push(names, inputs->buffer[i]->name);
 	}
-	char *names = calloc(1, len + strlen(tr("None")));
-	for (i32 i = 0; i < inputs->length; ++i) {
-		if (i > 0) {
-			strcat(names, "\n");
-		}
-		strcat(names, inputs->buffer[i]->name);
-	}
-	if (names[0] == '\0') {
-		strcat(names, tr("None")); // Empty enum data falls back to the node type's list
-	}
-	u8_array_t *data = u8_array_create_from_string(names);
-	free(names);
-	return data;
-}
-
-// Index follows its input by name when inputs move or are deleted
-static i32 switch_node_find_entry(ui_node_t *node, char *data, i32 i) {
-	char *entry = data;
-	for (; i > 0 && entry != NULL; --i) {
-		entry = strchr(entry, '\n');
-		if (entry != NULL) {
-			entry++;
-		}
-	}
-	if (entry == NULL) {
-		return -1;
-	}
-	char  *end = strchr(entry, '\n');
-	size_t len = end != NULL ? (size_t)(end - entry) : strlen(entry);
-	for (i32 j = 0; j < node->inputs->length; ++j) {
-		char *name = node->inputs->buffer[j]->name;
-		if (strlen(name) == len && strncmp(name, entry, len) == 0) {
-			return j;
-		}
-	}
-	return -1;
+	return names;
 }
 
 static bool switch_node_sync(ui_node_t *node) {
 	bool  changed = false;
 	char *type    = switch_node_type(node);
 	for (i32 i = 0; i < node->outputs->length; ++i) {
-		changed |= switch_node_set_socket_type(node->outputs->buffer[i], type);
+		changed |= ui_nodes_set_socket_type(node->outputs->buffer[i], type);
 	}
 	for (i32 i = 0; i < node->inputs->length; ++i) {
-		changed |= switch_node_set_socket_type(node->inputs->buffer[i], type);
+		changed |= ui_nodes_set_socket_type(node->inputs->buffer[i], type);
 	}
-
-	ui_node_button_t *but   = node->buttons->buffer[SWITCH_NODE_BUTTON_INDEX];
-	u8_array_t       *data  = switch_node_index_data(node->inputs);
-	i32               index = (i32)but->default_value->buffer[0];
-	if (but->data == NULL || strcmp((char *)but->data->buffer, (char *)data->buffer) != 0) {
-		if (but->data != NULL) {
-			i32 moved = switch_node_find_entry(node, (char *)but->data->buffer, index);
-			if (moved > -1) {
-				index = moved;
-			}
-		}
-		but->data = data;
-		changed   = true;
-	}
-	but->default_value->buffer[0] = index;
-	index                         = switch_node_index(node);
-	if ((i32)but->default_value->buffer[0] != index) {
-		changed = true;
-	}
-	but->default_value->buffer[0] = index;
+	changed |= ui_nodes_enum_update(node->buttons->buffer[SWITCH_NODE_BUTTON_INDEX], switch_node_input_names(node->inputs));
 	return changed;
 }
 
@@ -222,7 +158,7 @@ void switch_node_init() {
 	                                                                .type          = "ENUM",
 	                                                                .output        = -1,
 	                                                                .default_value = f32_array_create_x(0),
-	                                                                .data          = switch_node_index_data(inputs),
+	                                                                .data          = ui_nodes_enum_data(switch_node_input_names(inputs)),
 	                                                                .min           = 0.0,
 	                                                                .max           = 1.0,
 	                                                                .precision     = 100,

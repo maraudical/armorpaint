@@ -66,6 +66,7 @@ static void backdrop_node_draw_canvas(ui_node_canvas_t *canvas, ui_nodes_t *node
 	draw_scissor(x, y, w, h);
 	ui_nodes_draw_canvas_grid();
 	backdrop_node_draw_links(canvas, nodes);
+	ui_nodes_on_draw_links(canvas);
 }
 
 // The body hides the grid and links drawn before the nodes, draw them again under a tint
