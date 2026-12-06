@@ -23,6 +23,7 @@ ui_theme_t  *g_theme;
 any_map_t   *g_plugins;
 
 any_map_t       *ui_nodes_custom_buttons;
+any_map_t       *ui_nodes_socket_menus; // Node type to ui_nodes_socket_menu_t
 gpu_texture_t   *lut_image             = NULL;
 i32              lut_size              = 0;
 gpu_texture_t   *layers_temp_image     = NULL;

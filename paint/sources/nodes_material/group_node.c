@@ -185,6 +185,10 @@ void nodes_material_sync_sockets(ui_node_t *node) {
 	}
 }
 
+static void nodes_material_group_socket_changed(ui_node_t *node, ui_node_socket_t *socket) {
+	nodes_material_sync_sockets(node);
+}
+
 i32 nodes_material_get_socket_color(char *type) {
 	return string_equals(type, "RGBA") ? 0xffc7c729 : string_equals(type, "VECTOR") ? 0xff6363c7 : 0xffa1a1a1;
 }
@@ -247,4 +251,7 @@ void group_node_init() {
 	any_map_set(ui_nodes_custom_buttons, "nodes_material_new_group_button", nodes_material_new_group_button);
 	any_map_set(ui_nodes_custom_buttons, "nodes_material_group_input_button", nodes_material_group_input_button);
 	any_map_set(ui_nodes_custom_buttons, "nodes_material_group_output_button", nodes_material_group_output_button);
+	// Shared with mesh groups. Not movable: Group nodes match the sockets by position, and their links would not follow
+	ui_nodes_register_socket_menu("GROUP_INPUT", (ui_nodes_socket_menu_t){.outputs = true, .changed = nodes_material_group_socket_changed});
+	ui_nodes_register_socket_menu("GROUP_OUTPUT", (ui_nodes_socket_menu_t){.inputs = true, .changed = nodes_material_group_socket_changed});
 }
