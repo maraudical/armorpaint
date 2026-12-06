@@ -125,7 +125,7 @@ static bool switch_node_sync(ui_node_t *node) {
 	return changed;
 }
 
-static void switch_node_socket_changed(ui_node_t *node, ui_node_socket_t *socket) {
+static void switch_node_socket_changed(ui_node_t *node, ui_node_socket_t *socket, i32 from, i32 to) {
 	// A Type picked in an input's Edit box applies to the whole node
 	if (socket != NULL && !string_equals(socket->type, switch_node_type(node))) {
 		for (i32 t = 0; t < 3; ++t) {
