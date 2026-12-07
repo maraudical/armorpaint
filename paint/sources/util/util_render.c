@@ -324,11 +324,14 @@ void util_render_make_decal_preview() {
 	camera_object_build_proj(scene_camera, -1.0);
 	camera_object_build_mat(scene_camera);
 
+	slot_material_t *_material = g_context->material;
+	g_context->material        = paint_node_brush_material();
 	make_material_parse_mesh_preview_material();
 	void (*_commands)(void) = render_path_commands;
 	render_path_commands    = render_path_preview_commands_decal;
 	render_path_render_frame();
 	render_path_commands = _commands;
+	g_context->material  = _material;
 
 	g_context->decal_preview = false;
 	_render_path_last_w      = _last_w; // Keep a pending viewport resize

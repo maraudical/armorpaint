@@ -76,11 +76,13 @@
 #include "nodes_material/material_output_node.c"
 #include "nodes_material/math2_node.c"
 #include "nodes_material/mix_color_node.c"
+#include "nodes_material/merge_node.c"
 #include "nodes_material/mix_normal_map_node.c"
 #include "nodes_material/noise_texture_node.c"
 #include "nodes_material/normal_map_node.c"
 #include "nodes_material/normal_node.c"
 #include "nodes_material/object_info_node.c"
+#include "nodes_material/paint_node.c"
 #include "nodes_material/picker_node.c"
 #include "nodes_material/quantize_node.c"
 #include "nodes_material/replace_color_node.c"
@@ -366,6 +368,7 @@ void _kickstart() {
 	g_project->_->materials       = any_array_create_from_raw((void *[]){}, 0);
 	g_project->_->brushes         = any_array_create_from_raw((void *[]){}, 0);
 	g_project->_->layers          = any_array_create_from_raw((void *[]){}, 0);
+	g_project->_->node_layers     = any_array_create_from_raw((void *[]){}, 0);
 	g_project->_->fonts           = any_array_create_from_raw((void *[]){}, 0);
 	g_project->_->sounds          = any_array_create_from_raw((void *[]){}, 0);
 

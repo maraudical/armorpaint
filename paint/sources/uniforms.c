@@ -494,6 +494,19 @@ gpu_texture_t *uniforms_ext_tex_link(object_t *object, shader_data_t *mat, char 
 		}
 		return NULL;
 	}
+	// Paint nodes, the layer id follows the prefix
+	if (starts_with(link, "_texpaint_node")) {
+		bool nor  = starts_with(link, "_texpaint_node_nor");
+		bool pack = starts_with(link, "_texpaint_node_pack");
+		i32  tid  = parse_int(link + string_length(nor ? "_texpaint_node_nor" : pack ? "_texpaint_node_pack" : "_texpaint_node"));
+		for (i32 i = 0; i < g_project->_->node_layers->length; ++i) {
+			slot_layer_t *l = g_project->_->node_layers->buffer[i];
+			if (l->id == tid) {
+				return uniforms_layer_tex(nor ? l->texpaint_nor : pack ? l->texpaint_pack : l->texpaint);
+			}
+		}
+		return NULL;
+	}
 	// Layer and Layer Mask nodes, the index follows the prefix
 	if (starts_with(link, "_texpaint_nor")) {
 		i32 tid = parse_int(link + string_length("_texpaint_nor"));

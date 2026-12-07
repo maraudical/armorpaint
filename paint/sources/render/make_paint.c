@@ -441,6 +441,10 @@ node_shader_context_t *make_paint_run_context(material_t *data, char *context_id
 		char *emis                         = sout->out_emission;
 		char *subs                         = sout->out_subsurface;
 		node_shader_write_frag(kong, string_tmp("float3 basecol = %s;", base));
+		if (paint_node_is_target() && !paint_node_brush_is_color()) {
+			node_shader_write_frag(kong, string_tmp("basecol *= float3(%f, %f, %f);", color_get_rb(paint_node_color) / 255.0,
+			                                        color_get_gb(paint_node_color) / 255.0, color_get_bb(paint_node_color) / 255.0));
+		}
 		node_shader_write_frag(kong, string_tmp("float roughness = %s;", rough));
 		node_shader_write_frag(kong, string_tmp("float metallic = %s;", met));
 		node_shader_write_frag(kong, string_tmp("float occlusion = %s;", occ));
@@ -700,6 +704,31 @@ node_shader_context_t *make_paint_run_context(material_t *data, char *context_id
 		con_paint->data->color_writes_blue->buffer[2] = false;
 	}
 	if (!g_context->material->paint_height) {
+		con_paint->data->color_writes_alpha->buffer[2] = false;
+	}
+	if (!paint_node_target_has("Base Color")) {
+		con_paint->data->color_writes_red->buffer[0]   = false;
+		con_paint->data->color_writes_green->buffer[0] = false;
+		con_paint->data->color_writes_blue->buffer[0]  = false;
+	}
+	if (!paint_node_target_has("Opacity")) {
+		con_paint->data->color_writes_alpha->buffer[0] = false;
+	}
+	if (!paint_node_target_has("Normal Map")) {
+		con_paint->data->color_writes_red->buffer[1]   = false;
+		con_paint->data->color_writes_green->buffer[1] = false;
+		con_paint->data->color_writes_blue->buffer[1]  = false;
+	}
+	if (!paint_node_target_has("Occlusion")) {
+		con_paint->data->color_writes_red->buffer[2] = false;
+	}
+	if (!paint_node_target_has("Roughness")) {
+		con_paint->data->color_writes_green->buffer[2] = false;
+	}
+	if (!paint_node_target_has("Metallic")) {
+		con_paint->data->color_writes_blue->buffer[2] = false;
+	}
+	if (!paint_node_target_has("Height")) {
 		con_paint->data->color_writes_alpha->buffer[2] = false;
 	}
 

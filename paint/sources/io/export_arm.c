@@ -262,6 +262,48 @@ static void export_arm_push_layer_job(export_arm_layer_job_t *jobs, i32 *count, 
 	}
 }
 
+static layer_data_t *export_arm_layer_data(slot_layer_t *l, i32 bpp, export_arm_layer_job_t *jobs, i32 *count, u32 *max_size) {
+	layer_data_t *d       = calloc(1, sizeof(layer_data_t));
+	d->name               = l->name;
+	d->res                = l->texpaint != NULL ? l->texpaint->width : g_project->_->layers->buffer[0]->texpaint->width;
+	d->bpp                = bpp;
+	d->uv_scale           = l->scale;
+	d->uv_rot             = l->angle;
+	d->uv_type            = l->uv_type;
+	d->uv_map             = l->uv_map;
+	d->decal_mat          = l->uv_type == UV_TYPE_PROJECT ? mat4_to_f32_array(l->decal_mat) : NULL;
+	d->opacity_mask       = l->mask_opacity;
+	d->fill_material      = l->fill_material != NULL ? array_index_of(g_project->_->materials, l->fill_material) : -1;
+	d->object_mask        = l->object_mask;
+	d->blending           = l->blending;
+	d->parent             = l->parent != NULL ? array_index_of(g_project->_->layers, l->parent) : -1;
+	d->visible            = l->visible;
+	d->paint_base         = l->paint_base;
+	d->paint_opac         = l->paint_opac;
+	d->paint_occ          = l->paint_occ;
+	d->paint_rough        = l->paint_rough;
+	d->paint_met          = l->paint_met;
+	d->paint_nor          = l->paint_nor;
+	d->paint_nor_blend    = l->paint_nor_blend;
+	d->paint_height       = l->paint_height;
+	d->paint_height_blend = l->paint_height_blend;
+	d->paint_emis         = l->paint_emis;
+	d->paint_subs         = l->paint_subs;
+	d->path_points        = l->path_points;
+	d->path_points_world  = l->path_points_world;
+	d->path_points_camera = l->path_points_camera;
+	d->path_points_parent = l->path_points_parent;
+	d->path_tool          = l->path_tool;
+	d->path_curved        = l->path_curved;
+	d->path_text          = l->path_text;
+	d->path_material      = l->path_material != NULL ? array_index_of(g_project->_->materials, l->path_material) : -1;
+	export_arm_push_layer_job(jobs, count, max_size, l->texpaint, &d->texpaint);
+	export_arm_push_layer_job(jobs, count, max_size, l->texpaint_nor, &d->texpaint_nor);
+	export_arm_push_layer_job(jobs, count, max_size, l->texpaint_pack, &d->texpaint_pack);
+	export_arm_push_layer_job(jobs, count, max_size, l->texpaint_sculpt, &d->texpaint_sculpt);
+	return d;
+}
+
 buffer_t *export_arm_encode_project(char *path) {
 	// Path is where the project is imported from, asset paths are relative to it
 
@@ -353,53 +395,24 @@ buffer_t *export_arm_encode_project(char *path) {
 	layer_data_t_array_t *ld = any_array_create_from_raw((void *[]){}, 0);
 	export_arm_progress(0.1);
 	i32                     layer_cnt  = g_project->_->layers->length;
-	export_arm_layer_job_t *layer_jobs = calloc(layer_cnt > 0 ? layer_cnt * 4 : 1, sizeof(export_arm_layer_job_t));
+	i32                     node_cnt   = g_project->_->node_layers->length;
+	export_arm_layer_job_t *layer_jobs = calloc(layer_cnt + node_cnt > 0 ? (layer_cnt + node_cnt) * 4 : 1, sizeof(export_arm_layer_job_t));
 	i32                     job_count  = 0;
 	u32                     max_size   = 0;
 	for (i32 i = 0; i < layer_cnt; ++i) {
-		slot_layer_t *l       = g_project->_->layers->buffer[i];
-		layer_data_t *d       = calloc(1, sizeof(layer_data_t));
-		d->name               = l->name;
-		d->res                = l->texpaint != NULL ? l->texpaint->width : g_project->_->layers->buffer[0]->texpaint->width;
-		d->bpp                = bpp;
-		d->uv_scale           = l->scale;
-		d->uv_rot             = l->angle;
-		d->uv_type            = l->uv_type;
-		d->uv_map             = l->uv_map;
-		d->decal_mat          = l->uv_type == UV_TYPE_PROJECT ? mat4_to_f32_array(l->decal_mat) : NULL;
-		d->opacity_mask       = l->mask_opacity;
-		d->fill_material      = l->fill_material != NULL ? array_index_of(g_project->_->materials, l->fill_material) : -1;
-		d->object_mask        = l->object_mask;
-		d->blending           = l->blending;
-		d->parent             = l->parent != NULL ? array_index_of(g_project->_->layers, l->parent) : -1;
-		d->visible            = l->visible;
-		d->paint_base         = l->paint_base;
-		d->paint_opac         = l->paint_opac;
-		d->paint_occ          = l->paint_occ;
-		d->paint_rough        = l->paint_rough;
-		d->paint_met          = l->paint_met;
-		d->paint_nor          = l->paint_nor;
-		d->paint_nor_blend    = l->paint_nor_blend;
-		d->paint_height       = l->paint_height;
-		d->paint_height_blend = l->paint_height_blend;
-		d->paint_emis         = l->paint_emis;
-		d->paint_subs         = l->paint_subs;
-		d->path_points        = l->path_points;
-		d->path_points_world  = l->path_points_world;
-		d->path_points_camera = l->path_points_camera;
-		d->path_points_parent = l->path_points_parent;
-		d->path_tool          = l->path_tool;
-		d->path_curved        = l->path_curved;
-		d->path_text          = l->path_text;
-		d->path_material      = l->path_material != NULL ? array_index_of(g_project->_->materials, l->path_material) : -1;
-		export_arm_push_layer_job(layer_jobs, &job_count, &max_size, l->texpaint, &d->texpaint);
-		export_arm_push_layer_job(layer_jobs, &job_count, &max_size, l->texpaint_nor, &d->texpaint_nor);
-		export_arm_push_layer_job(layer_jobs, &job_count, &max_size, l->texpaint_pack, &d->texpaint_pack);
-		export_arm_push_layer_job(layer_jobs, &job_count, &max_size, l->texpaint_sculpt, &d->texpaint_sculpt);
-		any_array_push(ld, d);
+		any_array_push(ld, export_arm_layer_data(g_project->_->layers->buffer[i], bpp, layer_jobs, &job_count, &max_size));
+	}
+	layer_data_t_array_t *node_ld  = any_array_create_from_raw((void *[]){}, 0);
+	i32_array_t          *node_ids = i32_array_create(0);
+	for (i32 i = 0; i < node_cnt; ++i) {
+		slot_layer_t *l = g_project->_->node_layers->buffer[i];
+		any_array_push(node_ld, export_arm_layer_data(l, bpp, layer_jobs, &job_count, &max_size));
+		i32_array_push(node_ids, l->id);
 	}
 	export_arm_encode_layer_textures(layer_jobs, job_count, max_size);
 	free(layer_jobs);
+	g_project->node_layer_datas = node_ld;
+	g_project->node_layer_ids   = node_ids;
 
 	packed_asset_t_array_t *packed_assets = (g_project->packed_assets == NULL || g_project->packed_assets->length == 0) ? NULL : g_project->packed_assets;
 #ifdef IRON_IOS
@@ -531,6 +544,20 @@ buffer_t *export_arm_encode_project(char *path) {
 	array_free(ld);
 	free(ld);
 	g_project->layer_datas = NULL;
+	for (i32 i = 0; i < node_ld->length; ++i) {
+		layer_data_t *d = node_ld->buffer[i];
+		export_arm_free_buffer(d->texpaint);
+		export_arm_free_buffer(d->texpaint_nor);
+		export_arm_free_buffer(d->texpaint_pack);
+		export_arm_free_buffer(d->texpaint_sculpt);
+		free(d);
+	}
+	array_free(node_ld);
+	free(node_ld);
+	array_free(node_ids);
+	free(node_ids);
+	g_project->node_layer_datas = NULL;
+	g_project->node_layer_ids   = NULL;
 	tab_timeline_export_free(g_project);
 	tab_timeline_finish_save();
 	return buffer;

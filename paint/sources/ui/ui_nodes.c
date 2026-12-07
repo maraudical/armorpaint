@@ -361,9 +361,11 @@ void ui_viewnodes_on_socket_released_group_edit(void *_) {
 }
 
 void ui_viewnodes_on_socket_released_group_menu_draw() {
-	ui_node_socket_t *socket = _ui_nodes_on_socket_released_socket;
-	ui_node_t        *node   = _ui_nodes_on_socket_released_node;
-	if (ui_menu_button(tr("Edit"), "", ICON_EDIT)) {
+	ui_node_socket_t       *socket = _ui_nodes_on_socket_released_socket;
+	ui_node_t              *node   = _ui_nodes_on_socket_released_node;
+	ui_nodes_socket_menu_t *menu   = any_map_get(ui_nodes_socket_menus, node->type);
+	bool                    fixed  = menu != NULL && menu->fixed;
+	if (!fixed && ui_menu_button(tr("Edit"), "", ICON_EDIT)) {
 		_ui_nodes_type = string_equals(socket->type, "RGBA") ? 0 : string_equals(socket->type, "VECTOR") ? 1 : 2;
 		_ui_nodes_name = string_copy(socket->name);
 		_ui_nodes_min  = socket->min;
@@ -381,7 +383,7 @@ void ui_viewnodes_on_socket_released_group_menu_draw() {
 		}
 		sys_notify_on_next_frame(&ui_viewnodes_on_socket_released_group_edit, NULL);
 	}
-	if (any_map_get(ui_nodes_socket_menus, node->type) != NULL) {
+	if (menu != NULL && !fixed) {
 		ui_node_socket_t_array_t *sockets = array_index_of(node->inputs, socket) > -1 ? node->inputs : node->outputs;
 		i32                       index   = array_index_of(sockets, socket);
 		g_ui->enabled                     = index > 0;

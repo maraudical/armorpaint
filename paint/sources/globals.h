@@ -7,7 +7,7 @@
 
 char *manifest_title           = "ArmorPaint";
 char *manifest_version         = "1.2alpha";
-char *manifest_version_project = "24";
+char *manifest_version_project = "25";
 char *manifest_version_config  = "4";
 char *manifest_url             = "https://armorpaint.org";
 char *manifest_url_android     = "https://play.google.com/store/apps/details?id=org.armorpaint";
@@ -253,6 +253,8 @@ bool                  parser_material_transform_color_space = true;
 bool                  parser_material_blur_passthrough      = false;
 bool                  parser_material_warp_passthrough      = false;
 bool                  parser_material_terrain_passthrough   = false;
+u32                   paint_node_color                      = 0xffffffff; // Brush color while a paint node is the target
+slot_material_t      *paint_node_material                   = NULL;       // Material the brush paints into a paint node, NULL paints the color
 bool                  make_node_preview_uv_mesh             = false; // Draws the paint object in uv space, so position based nodes match the material
 bool                  parser_material_atlas_uv              = false; // tex_coord_atlas holds the udim atlas uv
 ui_node_canvas_t     *parser_material_start_group           = NULL;
