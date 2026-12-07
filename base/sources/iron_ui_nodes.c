@@ -388,6 +388,9 @@ static void rgba_popup_commands(ui_t *ui, void *data, void *data2) {
 
 void ui_nodes_rgba_popup(ui_color_state_t *state, float *val, int x, int y) {
 	ui_t *current = ui_get_current();
+	// Socket swatches set these after the call, a stale socket would rebind the popup to its own value
+	ui_popup_handle_node_id        = -1;
+	ui_popup_handle_node_socket_id = -1;
 	ui_popup(x + current->_window_x, y + current->_window_y, 140.0 * current_nodes->scale_factor, current->ops->theme->ELEMENT_H * 10.0, &rgba_popup_commands,
 	         state, val);
 }
