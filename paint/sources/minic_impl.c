@@ -597,6 +597,46 @@ void script_paint_end(void) {
 	}
 }
 
+// Sets the project texture resolution, layers are resized on the next frame
+void script_project_set_resolution(i32 res_x, i32 res_y) {
+	if (res_x < 1 || res_y < 1) {
+		return;
+	}
+	base_res   = res_x == res_y ? config_get_texture_res_pos(res_x) : TEXTURE_RES_CUSTOM;
+	base_res_x = res_x;
+	base_res_y = res_y;
+	layers_on_resized();
+}
+
+i32 script_project_get_resolution_x(void) {
+	return config_get_texture_res_x();
+}
+
+i32 script_project_get_resolution_y(void) {
+	return config_get_texture_res_y();
+}
+
+bool script_undo(void) {
+	if (history_undos <= 0) {
+		return false;
+	}
+	history_undo();
+	return true;
+}
+
+bool script_redo(void) {
+	if (history_redos <= 0) {
+		return false;
+	}
+	history_redo();
+	return true;
+}
+
+// The hidden layer a Paint node paints into, NULL until the node has been drawn once
+slot_layer_t *script_paint_node_layer(ui_node_t *node) {
+	return node != NULL && string_equals(node->type, "PAINT") ? paint_node_layer(node) : NULL;
+}
+
 void script_fill_layer(void) {
 	if (g_context == NULL || g_context->layer == NULL || g_context->material == NULL) {
 		return;
@@ -669,7 +709,7 @@ slot_layer_t *script_layer_get(char *name) {
 }
 
 void script_layer_set(slot_layer_t *l) {
-	if (!script_layer_valid(l)) {
+	if (!script_layer_valid(l) && (l == NULL || array_index_of(g_project->_->node_layers, l) < 0)) {
 		return;
 	}
 	context_set_layer(l);
