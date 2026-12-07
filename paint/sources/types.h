@@ -642,6 +642,7 @@ typedef struct history_step {
 	i32                          merge_length;
 	i32                          undo_slots; // Undo layers written for this step
 	bool                         with_prev;  // Undone and redone together with the previous step
+	struct slot_layer           *node_layer; // Painted layer of a paint node, not in the layer stack
 } history_step_t;
 
 typedef struct logic_node {
@@ -677,6 +678,7 @@ typedef struct node_group {
 typedef struct ui_nodes_socket_menu {
 	bool inputs;
 	bool outputs;
+	bool fixed; // Sockets keep their name, type and order, only Delete is offered
 	// A moved socket went from index from to to, a deleted one has to -1 and socket NULL
 	void (*changed)(struct ui_node *node, struct ui_node_socket *socket, i32 from, i32 to);
 } ui_nodes_socket_menu_t;
@@ -694,6 +696,7 @@ typedef struct {
 	struct slot_material_t_array *materials;
 	struct slot_brush_t_array    *brushes;
 	struct slot_layer_t_array    *layers;
+	struct slot_layer_t_array    *node_layers; // Owned by paint nodes, kept out of the layer stack
 	struct slot_font_t_array     *fonts;
 	struct slot_sound_t_array    *sounds;
 	struct node_group_t_array    *material_groups;
@@ -752,6 +755,8 @@ typedef struct project {
 	struct f32_array_t_array                    *mesh_paths;         // Path and curve tool points
 	struct ui_node_canvas_t_array               *mesh_groups;
 	struct buffer                               *rigs;
+	struct layer_data_t_array                   *node_layer_datas; // Layers owned by paint nodes
+	struct i32_array                            *node_layer_ids;   // Layer id the paint nodes stored at save time
 	project_runtime_t                           *_;
 } project_t;
 

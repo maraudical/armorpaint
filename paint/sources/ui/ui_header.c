@@ -191,6 +191,60 @@ void ui_header_draw_tool_properties_color_picker_base() {
 	}
 }
 
+static void ui_header_paint_node_changed(bool bake_previews) {
+	make_material_parse_paint_material(bake_previews);
+	if (context_is_decal()) {
+		gpu_texture_t *current = _draw_current;
+		draw_end();
+		util_render_make_decal_preview();
+		draw_begin(current, false, 0);
+	}
+	ui_header_handle->redraws = 2;
+}
+
+static void ui_header_draw_paint_node_color() {
+	g_ui->changed = false;
+	ui_color_wheel(&paint_node_color, &ui_header_color_state, false, -1, 11 * g_theme->ELEMENT_H * UI_SCALE(), true, NULL, NULL);
+	if (g_ui->changed) {
+		paint_node_color = color_set_ab(paint_node_color, 255);
+		ui_header_paint_node_changed(false);
+		ui_menu_keep_open = true;
+	}
+}
+
+static i32 ui_header_paint_with = 0;
+
+static void ui_header_draw_paint_with() {
+	static string_array_t names     = {0};
+	static any_array_t    materials = {0};
+	names.length                    = 0;
+	materials.length                = 0;
+	string_array_push(&names, tr("Color"));
+	any_array_push(&materials, NULL);
+	for (i32 i = 0; i < g_project->_->materials->length; ++i) {
+		slot_material_t *m = g_project->_->materials->buffer[i];
+		if (!paint_node_reads_target(m)) {
+			string_array_push(&names, m->canvas->name);
+			any_array_push(&materials, m);
+		}
+	}
+	ui_header_paint_with = math_max(array_index_of(&materials, paint_node_material), 0);
+	ui_combo(&ui_header_paint_with, &names, tr("Paint With"), false, UI_ALIGN_LEFT, true);
+	if (g_ui->is_hovered) {
+		ui_tooltip(tr("Paint the paint node with a color or a material"));
+	}
+	if (ui_item_changed()) {
+		paint_node_material = materials.buffer[ui_header_paint_with];
+		ui_header_paint_node_changed(true);
+	}
+	if (ui_swatch(paint_node_color) == UI_STATE_RELEASED && g_ui->combo_selected_id == 0) {
+		ui_menu_draw(&ui_header_draw_paint_node_color, -1, -1);
+	}
+	if (g_ui->is_hovered) {
+		ui_tooltip(tr("Brush color, tints the base color of a material"));
+	}
+}
+
 void ui_header_draw_tool_properties_colorid_write(void *_) {
 	render_target_t *rt = any_map_get(render_path_render_targets, "texpaint_colorid");
 	draw_begin(rt->_image, true, g_context->colorid_picked_color);
@@ -377,6 +431,10 @@ void ui_header_draw_tool_properties() {
 	         g_context->tool == TOOL_TYPE_DECAL || g_context->tool == TOOL_TYPE_TEXT || g_context->tool == TOOL_TYPE_CLONE ||
 	         g_context->tool == TOOL_TYPE_BLUR || g_context->tool == TOOL_TYPE_PARTICLE) {
 		bool decal_mask = context_is_decal_mask();
+		if (paint_node_is_target() &&
+		    (g_context->tool == TOOL_TYPE_BRUSH || g_context->tool == TOOL_TYPE_FILL || context_is_decal() || g_context->tool == TOOL_TYPE_PARTICLE)) {
+			ui_header_draw_paint_with();
+		}
 		if (g_context->tool != TOOL_TYPE_FILL) {
 			if (decal_mask) {
 				ui_slider(&g_context->brush_decal_mask_radius, tr("Radius"), 0.01, 2.0, true, 100.0, true, UI_ALIGN_RIGHT, true);

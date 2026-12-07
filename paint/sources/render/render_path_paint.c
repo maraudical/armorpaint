@@ -1245,6 +1245,27 @@ void render_path_paint_clear_blend() {
 	}
 }
 
+static void render_path_paint_copy_blend(char *from, char *to) {
+	gpu_texture_t *current = _draw_current;
+	bool           in_use  = gpu_in_use;
+	if (in_use)
+		draw_end();
+	render_path_set_target(to, NULL, NULL, GPU_CLEAR_NONE, 0, 0.0);
+	render_path_bind_target(from, "tex");
+	render_path_draw_shader("Scene/copy_pass/copyR8_pass");
+	if (in_use)
+		draw_begin(current, false, 0);
+}
+
+void render_path_paint_save_blend() {
+	render_path_paint_ref_target("texpaint_blend_saved", "R8");
+	render_path_paint_copy_blend("texpaint_blend0", "texpaint_blend_saved");
+}
+
+void render_path_paint_restore_blend() {
+	render_path_paint_copy_blend("texpaint_blend_saved", "texpaint_blend0");
+}
+
 void render_path_paint_draw() {
 	if (!render_path_paint_paint_enabled()) {
 		return;

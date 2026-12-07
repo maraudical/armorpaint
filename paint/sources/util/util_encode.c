@@ -201,20 +201,106 @@ size_t util_encode_timeline_meshes_size(timeline_mesh_keyframe_data_t_array_t *d
 	return size;
 }
 
+static void util_encode_layer_datas(layer_data_t_array_t *datas) {
+	if (datas != NULL) {
+		armpack_encode_array(datas->length);
+		for (i32 i = 0; i < datas->length; ++i) {
+			armpack_encode_map(37);
+			armpack_encode_string("name");
+			armpack_encode_string(datas->buffer[i]->name);
+			armpack_encode_string("res");
+			armpack_encode_i32(datas->buffer[i]->res);
+			armpack_encode_string("bpp");
+			armpack_encode_i32(datas->buffer[i]->bpp);
+			armpack_encode_string("texpaint");
+			armpack_encode_array_u8(datas->buffer[i]->texpaint);
+			armpack_encode_string("uv_scale");
+			armpack_encode_f32(datas->buffer[i]->uv_scale);
+			armpack_encode_string("uv_rot");
+			armpack_encode_f32(datas->buffer[i]->uv_rot);
+			armpack_encode_string("uv_type");
+			armpack_encode_i32(datas->buffer[i]->uv_type);
+			armpack_encode_string("decal_mat");
+			armpack_encode_array_f32(datas->buffer[i]->decal_mat);
+			armpack_encode_string("opacity_mask");
+			armpack_encode_f32(datas->buffer[i]->opacity_mask);
+			armpack_encode_string("fill_material");
+			armpack_encode_i32(datas->buffer[i]->fill_material);
+			armpack_encode_string("object_mask");
+			armpack_encode_i32(datas->buffer[i]->object_mask);
+			armpack_encode_string("blending");
+			armpack_encode_i32(datas->buffer[i]->blending);
+			armpack_encode_string("parent");
+			armpack_encode_i32(datas->buffer[i]->parent);
+			armpack_encode_string("visible");
+			armpack_encode_bool(datas->buffer[i]->visible);
+			armpack_encode_string("texpaint_nor");
+			armpack_encode_array_u8(datas->buffer[i]->texpaint_nor);
+			armpack_encode_string("texpaint_pack");
+			armpack_encode_array_u8(datas->buffer[i]->texpaint_pack);
+			armpack_encode_string("texpaint_sculpt");
+			armpack_encode_array_u8(datas->buffer[i]->texpaint_sculpt);
+			armpack_encode_string("paint_base");
+			armpack_encode_bool(datas->buffer[i]->paint_base);
+			armpack_encode_string("paint_opac");
+			armpack_encode_bool(datas->buffer[i]->paint_opac);
+			armpack_encode_string("paint_occ");
+			armpack_encode_bool(datas->buffer[i]->paint_occ);
+			armpack_encode_string("paint_rough");
+			armpack_encode_bool(datas->buffer[i]->paint_rough);
+			armpack_encode_string("paint_met");
+			armpack_encode_bool(datas->buffer[i]->paint_met);
+			armpack_encode_string("paint_nor");
+			armpack_encode_bool(datas->buffer[i]->paint_nor);
+			armpack_encode_string("paint_nor_blend");
+			armpack_encode_bool(datas->buffer[i]->paint_nor_blend);
+			armpack_encode_string("paint_height");
+			armpack_encode_bool(datas->buffer[i]->paint_height);
+			armpack_encode_string("paint_height_blend");
+			armpack_encode_bool(datas->buffer[i]->paint_height_blend);
+			armpack_encode_string("paint_emis");
+			armpack_encode_bool(datas->buffer[i]->paint_emis);
+			armpack_encode_string("paint_subs");
+			armpack_encode_bool(datas->buffer[i]->paint_subs);
+			armpack_encode_string("uv_map");
+			armpack_encode_i32(datas->buffer[i]->uv_map);
+			armpack_encode_string("path_points");
+			armpack_encode_array_f32(datas->buffer[i]->path_points);
+			armpack_encode_string("path_points_world");
+			armpack_encode_array_f32(datas->buffer[i]->path_points_world);
+			armpack_encode_string("path_points_camera");
+			armpack_encode_array_f32(datas->buffer[i]->path_points_camera);
+			armpack_encode_string("path_points_parent");
+			armpack_encode_array_i32(datas->buffer[i]->path_points_parent);
+			armpack_encode_string("path_tool");
+			armpack_encode_i32(datas->buffer[i]->path_tool);
+			armpack_encode_string("path_curved");
+			armpack_encode_bool(datas->buffer[i]->path_curved);
+			armpack_encode_string("path_material");
+			armpack_encode_i32(datas->buffer[i]->path_material);
+			armpack_encode_string("path_text");
+			armpack_encode_bool(datas->buffer[i]->path_text);
+		}
+	}
+	else {
+		armpack_encode_null();
+	}
+}
+
 buffer_t *util_encode_project(project_t *raw) {
-	size_t    size    = (size_t)32 * 1024 * 1024 + util_encode_layer_data_size(raw->layer_datas) + util_encode_mesh_data_size(raw->mesh_datas) +
-	                    util_encode_packed_assets_size(raw->packed_assets) + util_encode_buffers_size(raw->brush_icons) +
-	                    util_encode_buffers_size(raw->material_icons) + util_encode_buffers_size(raw->mesh_icons) + util_encode_buffers_size(raw->mesh_skins) +
-	                    util_encode_f32_arrays_size(raw->mesh_transforms) + util_encode_f32_arrays_size(raw->mesh_paths) +
-	                    util_encode_timeline_layers_size(raw->timeline_layers) + util_encode_timeline_meshes_size(raw->timeline_meshes) +
-	                    (raw->rigs != NULL ? ((buffer_t *)raw->rigs)->length : 0);
+	size_t size = (size_t)32 * 1024 * 1024 + util_encode_layer_data_size(raw->layer_datas) + util_encode_layer_data_size(raw->node_layer_datas) +
+	              util_encode_mesh_data_size(raw->mesh_datas) + util_encode_packed_assets_size(raw->packed_assets) +
+	              util_encode_buffers_size(raw->brush_icons) + util_encode_buffers_size(raw->material_icons) + util_encode_buffers_size(raw->mesh_icons) +
+	              util_encode_buffers_size(raw->mesh_skins) + util_encode_f32_arrays_size(raw->mesh_transforms) + util_encode_f32_arrays_size(raw->mesh_paths) +
+	              util_encode_timeline_layers_size(raw->timeline_layers) + util_encode_timeline_meshes_size(raw->timeline_meshes) +
+	              (raw->rigs != NULL ? ((buffer_t *)raw->rigs)->length : 0);
 	buffer_t *encoded = malloc(sizeof(buffer_t));
 	encoded->buffer   = malloc(size);
 	encoded->length   = size;
 	encoded->capacity = size;
 
 	armpack_encode_start(encoded->buffer);
-	armpack_encode_map(47);
+	armpack_encode_map(49);
 
 	armpack_encode_string("version");
 	armpack_encode_string(raw->version);
@@ -375,89 +461,7 @@ buffer_t *util_encode_project(project_t *raw) {
 	armpack_encode_array_string(raw->sound_assets);
 
 	armpack_encode_string("layer_datas");
-	if (raw->layer_datas != NULL) {
-		armpack_encode_array(raw->layer_datas->length);
-		for (i32 i = 0; i < raw->layer_datas->length; ++i) {
-			armpack_encode_map(37);
-			armpack_encode_string("name");
-			armpack_encode_string(raw->layer_datas->buffer[i]->name);
-			armpack_encode_string("res");
-			armpack_encode_i32(raw->layer_datas->buffer[i]->res);
-			armpack_encode_string("bpp");
-			armpack_encode_i32(raw->layer_datas->buffer[i]->bpp);
-			armpack_encode_string("texpaint");
-			armpack_encode_array_u8(raw->layer_datas->buffer[i]->texpaint);
-			armpack_encode_string("uv_scale");
-			armpack_encode_f32(raw->layer_datas->buffer[i]->uv_scale);
-			armpack_encode_string("uv_rot");
-			armpack_encode_f32(raw->layer_datas->buffer[i]->uv_rot);
-			armpack_encode_string("uv_type");
-			armpack_encode_i32(raw->layer_datas->buffer[i]->uv_type);
-			armpack_encode_string("decal_mat");
-			armpack_encode_array_f32(raw->layer_datas->buffer[i]->decal_mat);
-			armpack_encode_string("opacity_mask");
-			armpack_encode_f32(raw->layer_datas->buffer[i]->opacity_mask);
-			armpack_encode_string("fill_material");
-			armpack_encode_i32(raw->layer_datas->buffer[i]->fill_material);
-			armpack_encode_string("object_mask");
-			armpack_encode_i32(raw->layer_datas->buffer[i]->object_mask);
-			armpack_encode_string("blending");
-			armpack_encode_i32(raw->layer_datas->buffer[i]->blending);
-			armpack_encode_string("parent");
-			armpack_encode_i32(raw->layer_datas->buffer[i]->parent);
-			armpack_encode_string("visible");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->visible);
-			armpack_encode_string("texpaint_nor");
-			armpack_encode_array_u8(raw->layer_datas->buffer[i]->texpaint_nor);
-			armpack_encode_string("texpaint_pack");
-			armpack_encode_array_u8(raw->layer_datas->buffer[i]->texpaint_pack);
-			armpack_encode_string("texpaint_sculpt");
-			armpack_encode_array_u8(raw->layer_datas->buffer[i]->texpaint_sculpt);
-			armpack_encode_string("paint_base");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_base);
-			armpack_encode_string("paint_opac");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_opac);
-			armpack_encode_string("paint_occ");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_occ);
-			armpack_encode_string("paint_rough");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_rough);
-			armpack_encode_string("paint_met");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_met);
-			armpack_encode_string("paint_nor");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_nor);
-			armpack_encode_string("paint_nor_blend");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_nor_blend);
-			armpack_encode_string("paint_height");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_height);
-			armpack_encode_string("paint_height_blend");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_height_blend);
-			armpack_encode_string("paint_emis");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_emis);
-			armpack_encode_string("paint_subs");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->paint_subs);
-			armpack_encode_string("uv_map");
-			armpack_encode_i32(raw->layer_datas->buffer[i]->uv_map);
-			armpack_encode_string("path_points");
-			armpack_encode_array_f32(raw->layer_datas->buffer[i]->path_points);
-			armpack_encode_string("path_points_world");
-			armpack_encode_array_f32(raw->layer_datas->buffer[i]->path_points_world);
-			armpack_encode_string("path_points_camera");
-			armpack_encode_array_f32(raw->layer_datas->buffer[i]->path_points_camera);
-			armpack_encode_string("path_points_parent");
-			armpack_encode_array_i32(raw->layer_datas->buffer[i]->path_points_parent);
-			armpack_encode_string("path_tool");
-			armpack_encode_i32(raw->layer_datas->buffer[i]->path_tool);
-			armpack_encode_string("path_curved");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->path_curved);
-			armpack_encode_string("path_material");
-			armpack_encode_i32(raw->layer_datas->buffer[i]->path_material);
-			armpack_encode_string("path_text");
-			armpack_encode_bool(raw->layer_datas->buffer[i]->path_text);
-		}
-	}
-	else {
-		armpack_encode_null();
-	}
+	util_encode_layer_datas(raw->layer_datas);
 
 	util_encode_mesh_datas(raw->mesh_datas);
 
@@ -640,6 +644,10 @@ buffer_t *util_encode_project(project_t *raw) {
 	else {
 		armpack_encode_null();
 	}
+	armpack_encode_string("node_layer_datas");
+	util_encode_layer_datas(raw->node_layer_datas);
+	armpack_encode_string("node_layer_ids");
+	armpack_encode_array_i32(raw->node_layer_ids);
 
 	size_t ei       = armpack_encode_end();
 	encoded->length = ei;

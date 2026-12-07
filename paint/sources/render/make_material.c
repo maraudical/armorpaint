@@ -190,8 +190,10 @@ static bool make_material_node_has_output_link(ui_node_canvas_t *canvas, ui_node
 
 void make_material_bake_node_preview(ui_node_t *node, ui_node_canvas_t *group, ui_node_t_array_t *parents) {
 	ui_node_canvas_t *canvas = group != NULL ? group : g_context->material->canvas;
-	if (!make_material_node_has_output_link(canvas, node) && (!string_equals(node->type, "TEX_SKY") || g_context->node_previews == NULL ||
-	                                                          any_map_get(g_context->node_previews, make_material_node_preview_id(node, parents)) == NULL)) {
+	// A bake point is baked to be saved even when nothing reads it
+	if (!make_material_node_has_output_link(canvas, node) && !string_equals(node->type, "BAKE_POINT") &&
+	    (!string_equals(node->type, "TEX_SKY") || g_context->node_previews == NULL ||
+	     any_map_get(g_context->node_previews, make_material_node_preview_id(node, parents)) == NULL)) {
 		return;
 	}
 	if (string_equals(node->type, "BLUR")) {
@@ -327,20 +329,32 @@ void make_material_parse_paint_material(bool bake_previews) {
 		return;
 	}
 
+	slot_material_t *_material = g_context->material;
+	slot_material_t *brush     = paint_node_brush_material();
 	if (bake_previews) {
 		gpu_texture_t *current = _draw_current;
 		bool           in_use  = gpu_in_use;
 		if (in_use)
 			draw_end();
 		make_material_bake_node_previews();
+		if (brush != _material && !paint_node_brush_is_color()) {
+			g_context->material = brush;
+			make_material_bake_node_previews();
+			g_context->material = _material;
+		}
 		if (in_use)
 			draw_begin(current, false, 0);
 	}
 
+	if (paint_node_is_target()) {
+		g_context->material       = brush;
+		ui_header_handle->redraws = 2;
+	}
 	material_t *sdata          = calloc(1, sizeof(material_t));
 	sdata->name                = "Material";
 	sdata->canvas              = g_context->material->canvas;
 	node_shader_context_t *con = make_paint_run(sdata);
+	g_context->material        = _material;
 	shader_context_load(con->data);
 	make_material_set_paint_scon(con->data);
 	node_shader_context_free(con);

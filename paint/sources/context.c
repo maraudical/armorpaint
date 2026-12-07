@@ -204,6 +204,7 @@ void context_set_material(slot_material_t *m) {
 		return;
 	}
 	g_context->material = m;
+	paint_node_release_orphan();
 	make_material_parse_paint_material(true);
 	ui_dock_redraw(TAB_AREA_SIDEBAR1);
 	ui_header_handle->redraws = 2;
@@ -295,6 +296,10 @@ void context_set_layer(slot_layer_t *l) {
 	if (in_use)
 		draw_begin(current, false, 0);
 
+	// A paint node target can change the material the decal is made from
+	if (context_is_decal()) {
+		sys_notify_on_next_frame(&context_set_material_on_next_frame, NULL);
+	}
 	ui_dock_redraw(TAB_AREA_SIDEBAR0);
 	ui_view2d_hwnd->redraws = 2;
 }

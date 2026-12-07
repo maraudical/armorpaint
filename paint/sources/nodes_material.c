@@ -14,6 +14,7 @@ void nodes_material_init() {
 	layer_mask_node_init();
 	material_node_init();
 	object_info_node_init();
+	paint_node_init();
 	picker_node_init();
 	script_node_init();
 	shader_node_init();
@@ -51,6 +52,7 @@ void nodes_material_init() {
 	hue_saturation_value_node_init();
 	invert_color_node_init();
 	mix_color_node_init();
+	merge_node_init();
 	quantize_node_init();
 	rgb_curves_node_init();
 	rgb_to_bw_node_init();

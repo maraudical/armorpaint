@@ -63,6 +63,10 @@ node_shader_context_t *make_mesh_preview_run(material_t *data, bool viewport) {
 	char *height                       = sout->out_height;
 	char *nortan                       = parser_material_out_normaltan;
 	node_shader_write_frag(kong, string_tmp("float3 basecol = pow(%s, float3(2.2, 2.2, 2.2));", base));
+	if (decal && paint_node_is_target() && !paint_node_brush_is_color()) {
+		node_shader_write_frag(kong, string_tmp("basecol *= float3(%f, %f, %f);", math_pow(color_get_rb(paint_node_color) / 255.0, 2.2),
+		                                        math_pow(color_get_gb(paint_node_color) / 255.0, 2.2), math_pow(color_get_bb(paint_node_color) / 255.0, 2.2)));
+	}
 	node_shader_write_frag(kong, string_tmp("float roughness = %s;", rough));
 	node_shader_write_frag(kong, string_tmp("float metallic = %s;", met));
 	node_shader_write_frag(kong, string_tmp("float occlusion = %s;", occ));
