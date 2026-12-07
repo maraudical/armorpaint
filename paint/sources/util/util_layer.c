@@ -105,6 +105,46 @@ void layers_resize() {
 	layers_crop                = false;
 }
 
+// Size of the paint target, a paint node keeps its own size when the project resolution changes
+i32 layers_paint_res_x() {
+	slot_layer_t *l = g_context->layer;
+	return l != NULL && l->texpaint != NULL ? l->texpaint->width : config_get_texture_res_x();
+}
+
+i32 layers_paint_res_y() {
+	slot_layer_t *l = g_context->layer;
+	return l != NULL && l->texpaint != NULL ? l->texpaint->height : config_get_texture_res_y();
+}
+
+static void layers_resize_target(char *name, i32 w, i32 h, gpu_texture_format_t format) {
+	render_target_t *rt = any_map_get(render_path_render_targets, name);
+	if (rt == NULL) {
+		return;
+	}
+	gpu_delete_texture(rt->_image);
+	rt->width  = w;
+	rt->height = h;
+	rt->_image = gpu_create_render_target(w, h, format);
+}
+
+// The brush stroke masks are drawn together with the target, so they share its size
+void layers_resize_paint_targets() {
+	i32 w = layers_paint_res_x();
+	i32 h = layers_paint_res_y();
+	layers_resize_target("texpaint_blend0", w, h, GPU_TEXTURE_FORMAT_R8);
+	layers_resize_target("texpaint_blend1", w, h, GPU_TEXTURE_FORMAT_R8);
+	layers_resize_target("texpaint_blur", math_floor(w * 0.95), math_floor(h * 0.95), GPU_TEXTURE_FORMAT_RGBA32);
+	g_context->brush_blend_dirty = true;
+}
+
+// Called before painting, the target may be a paint node of another size
+void layers_fit_paint_targets() {
+	render_target_t *blend0 = any_map_get(render_path_render_targets, "texpaint_blend0");
+	if (blend0 != NULL && (blend0->_image->width != layers_paint_res_x() || blend0->_image->height != layers_paint_res_y())) {
+		layers_resize_paint_targets();
+	}
+}
+
 // Undo layers, live layer and paint targets that follow the texture resolution
 void layers_resize_targets() {
 	if (history_undo_layers != NULL) {
@@ -121,32 +161,7 @@ void layers_resize_targets() {
 
 	any_map_t *rts = render_path_render_targets;
 
-	render_target_t *blend0           = any_map_get(rts, "texpaint_blend0");
-	gpu_texture_t   *_texpaint_blend0 = blend0->_image;
-	gpu_delete_texture(_texpaint_blend0);
-	blend0->width  = config_get_texture_res_x();
-	blend0->height = config_get_texture_res_y();
-	blend0->_image = gpu_create_render_target(config_get_texture_res_x(), config_get_texture_res_y(), GPU_TEXTURE_FORMAT_R8);
-
-	render_target_t *blend1           = any_map_get(rts, "texpaint_blend1");
-	gpu_texture_t   *_texpaint_blend1 = blend1->_image;
-	gpu_delete_texture(_texpaint_blend1);
-	blend1->width  = config_get_texture_res_x();
-	blend1->height = config_get_texture_res_y();
-	blend1->_image = gpu_create_render_target(config_get_texture_res_x(), config_get_texture_res_y(), GPU_TEXTURE_FORMAT_R8);
-
-	g_context->brush_blend_dirty = true;
-
-	render_target_t *blur = any_map_get(rts, "texpaint_blur");
-	if (blur != NULL) {
-		gpu_texture_t *_texpaint_blur = blur->_image;
-		gpu_delete_texture(_texpaint_blur);
-		f32 size_x   = math_floor(config_get_texture_res_x() * 0.95);
-		f32 size_y   = math_floor(config_get_texture_res_y() * 0.95);
-		blur->width  = size_x;
-		blur->height = size_y;
-		blur->_image = gpu_create_render_target(size_x, size_y, GPU_TEXTURE_FORMAT_RGBA32);
-	}
+	layers_resize_paint_targets();
 	if (render_path_paint_live_layer != NULL) {
 		slot_layer_resize_and_set_bits(render_path_paint_live_layer);
 	}
@@ -173,6 +188,11 @@ void layers_set_bits() {
 	for (i32 i = 0; i < g_project->_->layers->length; ++i) {
 		slot_layer_t *l = g_project->_->layers->buffer[i];
 		slot_layer_resize_and_set_bits(l);
+	}
+	// Paint nodes take the new bit depth and keep their size
+	for (i32 i = 0; i < g_project->_->node_layers->length; ++i) {
+		slot_layer_t *l = g_project->_->node_layers->buffer[i];
+		slot_layer_resize_to(l, l->texpaint->width, l->texpaint->height);
 	}
 	for (i32 i = 0; i < history_undo_layers->length; ++i) {
 		slot_layer_t *l = history_undo_layers->buffer[i];
