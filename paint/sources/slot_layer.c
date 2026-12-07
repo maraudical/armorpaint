@@ -100,6 +100,12 @@ slot_layer_t *slot_layer_create(char *ext, layer_slot_type_t type, slot_layer_t 
 				raw->id = l->id + 1;
 			}
 		}
+		for (i32 i = 0; i < g_project->_->node_layers->length; ++i) {
+			slot_layer_t *l = g_project->_->node_layers->buffer[i];
+			if (l->id >= raw->id) {
+				raw->id = l->id + 1;
+			}
+		}
 		slot_layer_t_array_t *saved = history_merge_saved_layers();
 		for (i32 i = 0; i < saved->length; ++i) {
 			if (saved->buffer[i]->id >= raw->id) {
@@ -337,7 +343,7 @@ void slot_layer_apply_mask(slot_layer_t *raw) {
 	slot_layer_delete(raw);
 }
 
-static slot_layer_t *slot_layer_copy(slot_layer_t *raw) {
+slot_layer_t *slot_layer_copy(slot_layer_t *raw) {
 	slot_layer_t *l = slot_layer_create("",
 	                                    slot_layer_is_layer(raw)  ? LAYER_SLOT_TYPE_LAYER
 	                                    : slot_layer_is_mask(raw) ? LAYER_SLOT_TYPE_MASK

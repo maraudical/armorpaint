@@ -93,6 +93,10 @@ gpu_texture_t *ui_nodes_get_node_preview_image(ui_node_t *n) {
 			img = g_project->_->layers->buffer[id]->texpaint;
 		}
 	}
+	else if (string_equals(n->type, "PAINT")) {
+		slot_layer_t *l = paint_node_layer(n);
+		img             = l != NULL ? l->texpaint : NULL;
+	}
 	else if (string_equals(n->type, "MATERIAL")) {
 		i32 id = n->buttons->buffer[0]->default_value->buffer[0];
 		if (id < g_project->_->materials->length) {
@@ -602,6 +606,14 @@ void ui_nodes_capture_output() {
 	util_texture_capture_output(ui_nodes_get_node_preview_image(sel), "node_preview");
 }
 
+// Reuses the textures tab export, png or jpg for 8 bit images and exr for float ones
+void ui_nodes_save_image(gpu_texture_t *img, char *name) {
+	_tab_textures_draw_img = img;
+	ui_files_filename      = string_copy(name);
+	bool hdr               = img->format == GPU_TEXTURE_FORMAT_RGBA64 || img->format == GPU_TEXTURE_FORMAT_RGBA128;
+	ui_files_show(hdr ? "exr" : "png,jpg", true, false, &tab_textures_draw_export);
+}
+
 void ui_viewnodes_on_canvas_capture_output(void *_) {
 	ui_nodes_capture_output();
 }
@@ -694,6 +706,9 @@ void ui_nodes_recompile() {
 		ui_nodes_recompile_mat = false;
 	}
 	else if (ui_nodes_recompile_mat_final) {
+		if (ui_nodes_canvas_type == CANVAS_TYPE_MATERIAL) {
+			paint_node_release_orphan();
+		}
 		make_material_parse_paint_material(true);
 
 		if (ui_nodes_canvas_type == CANVAS_TYPE_MATERIAL) {
@@ -764,8 +779,8 @@ ui_node_t *ui_nodes_make_group_node_from(ui_node_t *def, ui_node_canvas_t *group
 void ui_nodes_make_node_preview(ui_node_t *node) {
 	g_context->node_preview_name = string_copy(node->name);
 
-	if (string_equals(node->type, "LAYER") || string_equals(node->type, "LAYER_MASK") || string_equals(node->type, "MATERIAL") ||
-	    string_equals(node->type, "OUTPUT_MATERIAL_PBR")) {
+	if (string_equals(node->type, "LAYER") || string_equals(node->type, "LAYER_MASK") || string_equals(node->type, "PAINT") ||
+	    string_equals(node->type, "MATERIAL") || string_equals(node->type, "OUTPUT_MATERIAL_PBR")) {
 		return;
 	}
 
