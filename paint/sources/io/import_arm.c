@@ -1489,7 +1489,7 @@ void import_arm_run_project(char *path) {
 	}
 	for (i32 i = 0; i < node_count; ++i) {
 		layer_data_t *ld = g_project->node_layer_datas->buffer[i];
-		slot_layer_t *l  = slot_layer_create("", LAYER_SLOT_TYPE_LAYER, NULL);
+		slot_layer_t *l  = slot_layer_create_sized(ld->res, ld->res); // Paint nodes keep the size they were saved with
 		if (ld->name != NULL) {
 			l->name = string_copy(ld->name);
 		}
