@@ -89,7 +89,7 @@ void util_uv_cache_triangle_map() {
 }
 
 void util_uv_cache_dilate_map() {
-	if (util_uv_dilatemap != NULL && (util_uv_dilatemap->width != config_get_texture_res_x() || util_uv_dilatemap->height != config_get_texture_res_y())) {
+	if (util_uv_dilatemap != NULL && (util_uv_dilatemap->width != layers_paint_res_x() || util_uv_dilatemap->height != layers_paint_res_y())) {
 		gpu_delete_texture(util_uv_dilatemap);
 		util_uv_dilatemap        = NULL;
 		util_uv_dilatemap_cached = false;
@@ -99,7 +99,7 @@ void util_uv_cache_dilate_map() {
 		return;
 
 	if (util_uv_dilatemap == NULL) {
-		util_uv_dilatemap = gpu_create_render_target(config_get_texture_res_x(), config_get_texture_res_y(), GPU_TEXTURE_FORMAT_R8);
+		util_uv_dilatemap = gpu_create_render_target(layers_paint_res_x(), layers_paint_res_y(), GPU_TEXTURE_FORMAT_R8);
 	}
 
 	if (util_uv_pipe_dilate == NULL) {

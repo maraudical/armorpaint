@@ -365,9 +365,9 @@ static void ui_view2d_layer_move_update() {
 	if (_ui_view2d_moving) {
 		if (mouse_down("left")) {
 			f32 tx, ty, tw, th;
-			ui_view2d_tex_rect(config_get_texture_res_y() / (float)config_get_texture_res_x(), &tx, &ty, &tw, &th);
-			_ui_view2d_move_x += mouse_movement_x / tw * config_get_texture_res_x();
-			_ui_view2d_move_y += mouse_movement_y / th * config_get_texture_res_y();
+			ui_view2d_tex_rect(layers_paint_res_y() / (float)layers_paint_res_x(), &tx, &ty, &tw, &th);
+			_ui_view2d_move_x += mouse_movement_x / tw * layers_paint_res_x();
+			_ui_view2d_move_y += mouse_movement_y / th * layers_paint_res_y();
 			ui_view2d_hwnd->redraws = 2;
 		}
 		else {
@@ -388,8 +388,8 @@ static void ui_view2d_layer_move_offset(slot_layer_t *l, f32 tw, f32 th, f32 *ox
 	*ox = 0.0;
 	*oy = 0.0;
 	if (l == _ui_view2d_move_layer && l != NULL) {
-		*ox = math_round(_ui_view2d_move_x) / (float)config_get_texture_res_x() * tw;
-		*oy = math_round(_ui_view2d_move_y) / (float)config_get_texture_res_y() * th;
+		*ox = math_round(_ui_view2d_move_x) / (float)layers_paint_res_x() * tw;
+		*oy = math_round(_ui_view2d_move_y) / (float)layers_paint_res_y() * th;
 	}
 }
 
