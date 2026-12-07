@@ -1,7 +1,10 @@
 
 #include "../global.h"
 
-static bool backdrop_node_sorting = false;
+static bool        backdrop_node_sorting = false;
+static i32_array_t backdrop_node_dragged = {0};
+static i32_array_t backdrop_node_owner   = {0};
+static i32_array_t backdrop_node_held    = {0}; // Nodes inside each owner backdrop when the drag started
 
 static bool backdrop_node_selected(ui_nodes_t *nodes, ui_node_t *node) {
 	return i32_array_index_of(nodes->nodes_selected_id, node->id) > -1;
@@ -103,13 +106,29 @@ void backdrop_node_button(i32 node_id) {
 		}
 	}
 
-	// The base already moved the selected backdrop this frame, the nodes it held move along
-	if (nodes->nodes_drag && backdrop_node_selected(nodes, node) && !g_ui->input_down_r && (g_ui->input_dx != 0 || g_ui->input_dy != 0)) {
-		f32 dx = g_ui->input_dx / UI_NODES_SCALE();
-		f32 dy = g_ui->input_dy / UI_NODES_SCALE();
+	// The base already moved the selected backdrop this frame, the nodes it held when the drag started move along
+	bool dragging = nodes->nodes_drag && backdrop_node_selected(nodes, node) && !g_ui->input_down_r;
+	f32  dx       = g_ui->input_dx / UI_NODES_SCALE();
+	f32  dy       = g_ui->input_dy / UI_NODES_SCALE();
+	if (dragging && i32_array_index_of(&backdrop_node_dragged, node->id) == -1) {
+		i32_array_push(&backdrop_node_dragged, node->id);
 		for (i32 i = 0; i < canvas->nodes->length; ++i) {
 			ui_node_t *n = canvas->nodes->buffer[i];
 			if (n != node && !backdrop_node_selected(nodes, n) && backdrop_node_contains(canvas, node, node->x - dx, node->y - dy, n)) {
+				i32_array_push(&backdrop_node_owner, node->id);
+				i32_array_push(&backdrop_node_held, n->id);
+			}
+		}
+	}
+	else if (!nodes->nodes_drag) {
+		backdrop_node_dragged.length = 0;
+		backdrop_node_owner.length   = 0;
+		backdrop_node_held.length    = 0;
+	}
+	if (dragging && (dx != 0 || dy != 0)) {
+		for (i32 i = 0; i < backdrop_node_held.length; ++i) {
+			ui_node_t *n = backdrop_node_owner.buffer[i] == node->id ? ui_get_node(canvas->nodes, backdrop_node_held.buffer[i]) : NULL;
+			if (n != NULL && !backdrop_node_selected(nodes, n)) {
 				n->x += dx;
 				n->y += dy;
 			}
