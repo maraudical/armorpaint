@@ -2,6 +2,8 @@
 #include "global.h"
 
 bool slot_layer_defer_alloc = false;
+i32  slot_layer_alloc_res_x  = 0; // Size of the next allocated textures, 0 follows the project resolution
+i32  slot_layer_alloc_res_y  = 0;
 
 void slot_layer_alloc_textures(slot_layer_t *raw) {
 	if (raw->texpaint != NULL) {
@@ -10,28 +12,30 @@ void slot_layer_alloc_textures(slot_layer_t *raw) {
 
 	char *ext    = raw->ext;
 	char *format = base_bits == TEXTURE_BITS_BITS8 ? "RGBA32" : "RGBA64";
+	i32   res_x  = slot_layer_alloc_res_x > 0 ? slot_layer_alloc_res_x : config_get_texture_res_x();
+	i32   res_y  = slot_layer_alloc_res_y > 0 ? slot_layer_alloc_res_y : config_get_texture_res_y();
 
 	{
 		render_target_t *t = render_target_create();
 		t->name            = string("texpaint%s", ext);
-		t->width           = config_get_texture_res_x();
-		t->height          = config_get_texture_res_y();
+		t->width           = res_x;
+		t->height          = res_y;
 		t->format          = string_copy(format);
 		raw->texpaint      = render_path_create_render_target(t)->_image;
 	}
 	{
 		render_target_t *t = render_target_create();
 		t->name            = string("texpaint_nor%s", ext);
-		t->width           = config_get_texture_res_x();
-		t->height          = config_get_texture_res_y();
+		t->width           = res_x;
+		t->height          = res_y;
 		t->format          = string_copy(format);
 		raw->texpaint_nor  = render_path_create_render_target(t)->_image;
 	}
 	{
 		render_target_t *t = render_target_create();
 		t->name            = string("texpaint_pack%s", ext);
-		t->width           = config_get_texture_res_x();
-		t->height          = config_get_texture_res_y();
+		t->width           = res_x;
+		t->height          = res_y;
 		t->format          = string_copy(format);
 		raw->texpaint_pack = render_path_create_render_target(t)->_image;
 	}
@@ -64,6 +68,16 @@ slot_layer_t *slot_layer_create_undo(char *ext) {
 	slot_layer_defer_alloc = true;
 	slot_layer_t *l        = slot_layer_create(ext, LAYER_SLOT_TYPE_LAYER, NULL);
 	slot_layer_defer_alloc = false;
+	return l;
+}
+
+// A paint layer with textures of its own size, paint nodes keep theirs when the project resolution changes
+slot_layer_t *slot_layer_create_sized(i32 res_x, i32 res_y) {
+	slot_layer_alloc_res_x = res_x;
+	slot_layer_alloc_res_y = res_y;
+	slot_layer_t *l        = slot_layer_create("", LAYER_SLOT_TYPE_LAYER, NULL);
+	slot_layer_alloc_res_x = 0;
+	slot_layer_alloc_res_y = 0;
 	return l;
 }
 
@@ -344,11 +358,17 @@ void slot_layer_apply_mask(slot_layer_t *raw) {
 }
 
 slot_layer_t *slot_layer_copy(slot_layer_t *raw) {
+	if (slot_layer_is_layer(raw) && raw->texpaint != NULL) {
+		slot_layer_alloc_res_x = raw->texpaint->width;
+		slot_layer_alloc_res_y = raw->texpaint->height;
+	}
 	slot_layer_t *l = slot_layer_create("",
 	                                    slot_layer_is_layer(raw)  ? LAYER_SLOT_TYPE_LAYER
 	                                    : slot_layer_is_mask(raw) ? LAYER_SLOT_TYPE_MASK
 	                                                              : LAYER_SLOT_TYPE_GROUP,
 	                                    raw->parent);
+	slot_layer_alloc_res_x = 0;
+	slot_layer_alloc_res_y = 0;
 
 	if (slot_layer_is_layer(raw)) {
 		gpu_pipeline_t *pipe = base_bits == TEXTURE_BITS_BITS8 ? pipes_copy : pipes_copy64;
@@ -463,9 +483,12 @@ static void slot_layer_draw_resized(gpu_texture_t *src, i32 res_x, i32 res_y) {
 }
 
 void slot_layer_resize_and_set_bits(slot_layer_t *raw) {
-	i32        res_x = config_get_texture_res_x();
-	i32        res_y = config_get_texture_res_y();
-	any_map_t *rts   = render_path_render_targets;
+	slot_layer_resize_to(raw, config_get_texture_res_x(), config_get_texture_res_y());
+}
+
+// Reallocates the textures at res_x by res_y in the project bit depth, scaling the pixels
+void slot_layer_resize_to(slot_layer_t *raw, i32 res_x, i32 res_y) {
+	any_map_t *rts = render_path_render_targets;
 
 	if (slot_layer_is_layer(raw)) {
 		gpu_texture_format_t format = base_bits == TEXTURE_BITS_BITS8 ? GPU_TEXTURE_FORMAT_RGBA32 : GPU_TEXTURE_FORMAT_RGBA64;

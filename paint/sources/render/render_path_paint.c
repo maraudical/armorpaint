@@ -395,7 +395,7 @@ void render_path_paint_commands_particle(i32 tid, char *texpaint, bool is_mask) 
 
 static void render_path_paint_ref_target(char *name, char *format) {
 	render_target_t *rt = any_map_get(render_path_render_targets, name);
-	if (rt != NULL && (rt->width != config_get_texture_res_x() || rt->height != config_get_texture_res_y() || !string_equals(rt->format, format))) {
+	if (rt != NULL && (rt->width != layers_paint_res_x() || rt->height != layers_paint_res_y() || !string_equals(rt->format, format))) {
 		gpu_delete_texture(rt->_image);
 		map_delete(render_path_render_targets, name);
 		rt = NULL;
@@ -403,8 +403,8 @@ static void render_path_paint_ref_target(char *name, char *format) {
 	if (rt == NULL) {
 		render_target_t *t = render_target_create();
 		t->name            = name;
-		t->width           = config_get_texture_res_x();
-		t->height          = config_get_texture_res_y();
+		t->width           = layers_paint_res_x();
+		t->height          = layers_paint_res_y();
 		t->format          = format;
 		render_path_create_render_target(t);
 	}
@@ -810,8 +810,8 @@ void render_path_paint_commands_paint(bool dilation) {
 			if (any_map_get(render_path_render_targets, "texpaint_blur") == NULL) {
 				render_target_t *t = render_target_create();
 				t->name            = "texpaint_blur";
-				t->width           = math_floor(config_get_texture_res_x() * 0.95);
-				t->height          = math_floor(config_get_texture_res_y() * 0.95);
+				t->width           = math_floor(layers_paint_res_x() * 0.95);
+				t->height          = math_floor(layers_paint_res_y() * 0.95);
 				t->format          = "RGBA32";
 				render_path_create_render_target(t);
 			}
@@ -1116,6 +1116,7 @@ void render_path_paint_begin() {
 	if (render_path_paint_live_layer_drawn > 0) {
 		render_path_paint_live_layer_drawn--;
 	}
+	layers_fit_paint_targets();
 
 	if (g_context->layer->texpaint_sculpt != NULL) {
 		render_path_sculpt_begin();
@@ -1386,7 +1387,7 @@ void render_path_paint_set_plane_mesh() {
 	g_context->saved_camera       = cam->base->transform->local;
 	render_path_paint_saved_ortho = cam->data->ortho;
 	transform_set_matrix(cam->base->transform, mat4_translate(mat4_identity(), 0, 0, 1));
-	f32 ratio = config_get_texture_res_y() / (float)config_get_texture_res_x();
+	f32 ratio = layers_paint_res_y() / (float)layers_paint_res_x();
 	f32 tx, ty, tw, th;
 	ui_view2d_tex_rect(ratio, &tx, &ty, &tw, &th);
 	f32                 s     = ui_view2d_world_scale();
@@ -1590,7 +1591,7 @@ static void render_path_paint_dilate_update_index() {
 
 static gpu_texture_t *render_path_paint_dilate_get_temp(gpu_texture_t *t) {
 	gpu_texture_t *temp = ((render_target_t *)any_map_get(render_path_render_targets, "temptex0"))->_image;
-	if (temp->format == t->format) {
+	if (temp->format == t->format && temp->width == t->width && temp->height == t->height) {
 		return temp;
 	}
 	if (render_path_paint_dilate_temp != NULL && (render_path_paint_dilate_temp->width != t->width || render_path_paint_dilate_temp->height != t->height ||

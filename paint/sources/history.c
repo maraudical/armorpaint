@@ -391,6 +391,13 @@ void history_swap_canvas(history_step_t *step) {
 	ui_nodes_hwnd->redraws = 2;
 }
 
+// An undo slot holds whatever layer was copied into it last, it takes that layer's size before a copy or swap
+static void history_fit_undo_slot(slot_layer_t *slot, gpu_texture_t *src) {
+	if (src != NULL && slot->texpaint != NULL && (slot->texpaint->width != src->width || slot->texpaint->height != src->height)) {
+		slot_layer_resize_to(slot, src->width, src->height);
+	}
+}
+
 static slot_layer_t *history_step_paint_layer(history_step_t *step) {
 	return step->node_layer != NULL ? step->node_layer : g_project->_->layers->buffer[step->layer];
 }
@@ -422,6 +429,7 @@ void history_undo() {
 		else if (step->action == HISTORY_ACTION_CLEAR_LAYER) {
 			history_undo_i    = history_undo_i - 1 < 0 ? g_config->undo_steps - 1 : history_undo_i - 1;
 			slot_layer_t *lay = history_undo_slot(history_undo_i);
+			history_fit_undo_slot(lay, g_context->layer->texpaint);
 			slot_layer_swap(g_context->layer, lay);
 			g_context->layer_preview_dirty = true;
 		}
@@ -570,6 +578,7 @@ void history_undo() {
 			slot_layer_t *lay = history_undo_slot(history_undo_i);
 			context_select_paint_object(g_project->_->paint_objects->buffer[step->object]);
 			context_set_layer(history_step_paint_layer(step));
+			history_fit_undo_slot(lay, g_context->layer->texpaint);
 			slot_layer_swap(g_context->layer, lay);
 			g_context->layer_preview_dirty = true;
 			layers_update_linked_layers();
@@ -621,7 +630,13 @@ void history_copy_to_undo(i32 from_id, i32 to_id, bool is_mask) {
 	char *to_id_s   = i32_to_string(to_id);
 	char *from_id_s = i32_to_string(from_id);
 	if (history_undo_layers != NULL && to_id < history_undo_layers->length) {
-		history_undo_slot(to_id);
+		render_target_t *from = any_map_get(render_path_render_targets, string_tmp("texpaint%s", from_id_s));
+		if (g_context->layer->texpaint_sculpt == NULL && from != NULL) {
+			history_fit_undo_slot(history_undo_slot(to_id), from->_image);
+		}
+		else {
+			history_undo_slot(to_id);
+		}
 	}
 	if (is_mask) {
 		render_path_set_target(string_tmp("texpaint_undo%s", to_id_s), NULL, NULL, GPU_CLEAR_NONE, 0, 0.0);
@@ -680,6 +695,7 @@ void history_redo_new_black_mask(slot_layer_t *l) {
 
 void history_swap_active() {
 	slot_layer_t *undo_layer = history_undo_slot(history_undo_i);
+	history_fit_undo_slot(undo_layer, g_context->layer->texpaint);
 	slot_layer_swap(undo_layer, g_context->layer);
 	history_undo_i = (history_undo_i + 1) % g_config->undo_steps;
 }
@@ -849,6 +865,7 @@ void history_redo() {
 			slot_layer_t *lay = history_undo_slot(history_undo_i);
 			context_select_paint_object(g_project->_->paint_objects->buffer[step->object]);
 			context_set_layer(history_step_paint_layer(step));
+			history_fit_undo_slot(lay, g_context->layer->texpaint);
 			slot_layer_swap(g_context->layer, lay);
 			g_context->layer_preview_dirty = true;
 			history_undo_i                 = (history_undo_i + 1) % g_config->undo_steps;
