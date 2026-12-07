@@ -543,12 +543,13 @@ void layers_update_linked_layers() {
 	nodes_mesh_layer_changed(g_context->layer);
 	slot_material_t *_material  = g_context->material;
 	bool             any_linked = false;
+	bool             stroke     = g_context->brush_time > 0;
 	for (i32 i = 0; i < g_project->_->materials->length; ++i) {
 		slot_material_t *m          = g_project->_->materials->buffer[i];
 		bool             has_linked = false;
 		for (i32 j = 0; j < m->canvas->nodes->length; ++j) {
 			ui_node_t *node = m->canvas->nodes->buffer[j];
-			if (string_equals(node->type, "LAYER") || string_equals(node->type, "LAYER_MASK")) {
+			if (string_equals(node->type, "LAYER") || string_equals(node->type, "LAYER_MASK") || string_equals(node->type, "PAINT")) {
 				has_linked = true;
 				break;
 			}
@@ -556,12 +557,19 @@ void layers_update_linked_layers() {
 		if (!has_linked) {
 			continue;
 		}
+		if (stroke && !any_linked) {
+			// Fill passes write into the stroke mask, the stroke reads it again next frame
+			render_path_paint_save_blend();
+		}
 		any_linked          = true;
 		g_context->material = m;
 		make_material_bake_node_previews_linked();
 		layers_update_fill_layers();
 	}
 	g_context->material = _material;
+	if (stroke && any_linked) {
+		render_path_paint_restore_blend();
+	}
 	if (any_linked) {
 		make_material_parse_paint_material(false);
 	}

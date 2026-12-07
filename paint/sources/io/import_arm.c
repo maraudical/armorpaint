@@ -1394,9 +1394,14 @@ void import_arm_run_project(char *path) {
 		slot_layer_t *l = g_project->_->layers->buffer[i];
 		slot_layer_unload(l);
 	}
+	paint_node_material = NULL;
+	while (g_project->_->node_layers->length > 0) {
+		slot_layer_unload(array_pop(g_project->_->node_layers));
+	}
 	g_project->_->layers                = any_array_create_from_raw((void *[]){}, 0);
 	i32                     layer_count = g_project->layer_datas->length;
-	import_arm_layer_job_t *layer_jobs  = calloc(layer_count > 0 ? layer_count * 4 : 1, sizeof(import_arm_layer_job_t));
+	i32                     node_count  = g_project->node_layer_datas != NULL ? g_project->node_layer_datas->length : 0;
+	import_arm_layer_job_t *layer_jobs  = calloc(layer_count + node_count > 0 ? (layer_count + node_count) * 4 : 1, sizeof(import_arm_layer_job_t));
 	i32                     job_count   = 0;
 	u32                     max_size    = 0;
 	for (i32 i = 0; i < layer_count; ++i) {
@@ -1482,8 +1487,32 @@ void import_arm_run_project(char *path) {
 			l->path_text          = ld->path_text;
 		}
 	}
+	for (i32 i = 0; i < node_count; ++i) {
+		layer_data_t *ld = g_project->node_layer_datas->buffer[i];
+		slot_layer_t *l  = slot_layer_create("", LAYER_SLOT_TYPE_LAYER, NULL);
+		if (ld->name != NULL) {
+			l->name = string_copy(ld->name);
+		}
+		any_array_push(g_project->_->node_layers, l);
+		u32 sz                  = (u32)ld->res * ld->res * 4 * bytes_per_pixel;
+		layer_jobs[job_count++] = (import_arm_layer_job_t){.compressed = ld->texpaint, .target = l->texpaint, .res = ld->res, .size = sz, .format = format};
+		layer_jobs[job_count++] =
+		    (import_arm_layer_job_t){.compressed = ld->texpaint_nor, .target = l->texpaint_nor, .res = ld->res, .size = sz, .format = format};
+		layer_jobs[job_count++] =
+		    (import_arm_layer_job_t){.compressed = ld->texpaint_pack, .target = l->texpaint_pack, .res = ld->res, .size = sz, .format = format};
+		if (sz > max_size)
+			max_size = sz;
+	}
 	import_arm_load_layer_textures(layer_jobs, job_count, max_size);
 	free(layer_jobs);
+	for (i32 i = 0; i < g_project->material_nodes->length; ++i) {
+		paint_node_link_layers(g_project->material_nodes->buffer[i], g_project->node_layer_ids);
+	}
+	if (g_project->material_groups != NULL) {
+		for (i32 i = 0; i < g_project->material_groups->length; ++i) {
+			paint_node_link_layers(g_project->material_groups->buffer[i], g_project->node_layer_ids);
+		}
+	}
 
 	ui_header_draw_progress(0.85);
 

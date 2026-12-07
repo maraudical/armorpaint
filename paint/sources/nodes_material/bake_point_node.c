@@ -65,6 +65,16 @@ void bake_point_node_bake(ui_node_t *node, ui_node_canvas_t *group, ui_node_t_ar
 	bake_point_node_baking = NULL;
 }
 
+static void bake_point_node_context_menu(ui_node_t *node) {
+	gpu_texture_t *img     = bake_point_node_enabled(node) ? bake_point_node_image(node) : NULL;
+	bool           enabled = g_ui->enabled;
+	g_ui->enabled          = img != NULL;
+	if (ui_menu_button(tr("Save Image"), "", ICON_EXPORT)) {
+		ui_nodes_save_image(img, node->name);
+	}
+	g_ui->enabled = enabled;
+}
+
 void bake_point_node_button(i32 node_id) {
 	ui_node_t *node = ui_get_node(ui_nodes_get_canvas(true)->nodes, node_id);
 	if (ui_button(tr("Bake"), UI_ALIGN_CENTER, "")) {
@@ -134,4 +144,5 @@ void bake_point_node_init() {
 	any_map_set(parser_material_node_vectors, "BAKE_POINT", bake_point_node_vector);
 	any_map_set(parser_material_node_values, "BAKE_POINT", bake_point_node_value);
 	any_map_set(ui_nodes_custom_buttons, "bake_point_node_button", bake_point_node_button);
+	any_map_set(ui_nodes_context_menus, "BAKE_POINT", bake_point_node_context_menu);
 }

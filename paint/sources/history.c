@@ -391,6 +391,10 @@ void history_swap_canvas(history_step_t *step) {
 	ui_nodes_hwnd->redraws = 2;
 }
 
+static slot_layer_t *history_step_paint_layer(history_step_t *step) {
+	return step->node_layer != NULL ? step->node_layer : g_project->_->layers->buffer[step->layer];
+}
+
 void history_undo() {
 	if (history_undos > 0) {
 		i32             active = history_steps->length - 1 - history_redos;
@@ -565,9 +569,10 @@ void history_undo() {
 			history_undo_i    = history_undo_i - 1 < 0 ? g_config->undo_steps - 1 : history_undo_i - 1;
 			slot_layer_t *lay = history_undo_slot(history_undo_i);
 			context_select_paint_object(g_project->_->paint_objects->buffer[step->object]);
-			context_set_layer(g_project->_->layers->buffer[step->layer]);
+			context_set_layer(history_step_paint_layer(step));
 			slot_layer_swap(g_context->layer, lay);
 			g_context->layer_preview_dirty = true;
+			layers_update_linked_layers();
 		}
 
 		history_undos--;
@@ -843,10 +848,11 @@ void history_redo() {
 		else { // Paint operation
 			slot_layer_t *lay = history_undo_slot(history_undo_i);
 			context_select_paint_object(g_project->_->paint_objects->buffer[step->object]);
-			context_set_layer(g_project->_->layers->buffer[step->layer]);
+			context_set_layer(history_step_paint_layer(step));
 			slot_layer_swap(g_context->layer, lay);
 			g_context->layer_preview_dirty = true;
 			history_undo_i                 = (history_undo_i + 1) % g_config->undo_steps;
+			layers_update_linked_layers();
 		}
 
 		history_undos++;
@@ -941,6 +947,7 @@ history_step_t *history_push(history_action_t action) {
 	step->name           = name;
 	step->action         = action;
 	step->layer          = lpos;
+	step->node_layer     = lpos == -1 && array_index_of(g_project->_->node_layers, g_context->layer) >= 0 ? g_context->layer : NULL;
 	step->layer_type     = slot_layer_is_mask(g_context->layer)    ? LAYER_SLOT_TYPE_MASK
 	                       : slot_layer_is_group(g_context->layer) ? LAYER_SLOT_TYPE_GROUP
 	                                                               : LAYER_SLOT_TYPE_LAYER;

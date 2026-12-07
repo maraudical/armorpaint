@@ -1,20 +1,39 @@
 
 #include "../global.h"
 
+char *mix_color_node_blend_types() {
+	return string_tmp("%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s", _tr("Mix"), _tr("Darken"), _tr("Multiply"), _tr("Burn"),
+	                  _tr("Lighten"), _tr("Screen"), _tr("Dodge"), _tr("Add"), _tr("Overlay"), _tr("Soft Light"), _tr("Linear Light"), _tr("Difference"),
+	                  _tr("Exclusion"), _tr("Subtract"), _tr("Divide"), _tr("Hue"), _tr("Saturation"), _tr("Color"), _tr("Value"));
+}
+
+char *mix_color_node_blend_type(ui_node_button_t *but) {
+	char *blend = to_upper_case(u8_array_string_at(but->data, but->default_value->buffer[0]));
+	return string_copy(string_replace_all(blend, " ", "_"));
+}
+
 char *mix_color_node_vector(ui_node_t *node, ui_node_socket_t *socket) {
 	char *fac     = parser_material_parse_value_input(node->inputs->buffer[0], false);
 	char *fac_var = string_tmp("%s_fac", parser_material_node_name(node, NULL));
 	parser_material_write(parser_material_kong, string_tmp("float %s = %s;", fac_var, fac));
-	char             *col1  = parser_material_parse_vector_input(node->inputs->buffer[1]);
-	char             *col2  = parser_material_parse_vector_input(node->inputs->buffer[2]);
-	ui_node_button_t *but   = node->buttons->buffer[0]; // blend_type
-	char             *blend = to_upper_case(u8_array_string_at(but->data, but->default_value->buffer[0]));
-	blend                   = string_copy(string_replace_all(blend, " ", "_"));
-	bool clamp_factor       = node->buttons->buffer[1]->default_value->buffer[0] > 0;
-	bool clamp_result       = node->buttons->buffer[2]->default_value->buffer[0] > 0;
+	char *col1         = parser_material_parse_vector_input(node->inputs->buffer[1]);
+	char *col2         = parser_material_parse_vector_input(node->inputs->buffer[2]);
+	char *blend        = mix_color_node_blend_type(node->buttons->buffer[0]);
+	bool  clamp_factor = node->buttons->buffer[1]->default_value->buffer[0] > 0;
+	bool  clamp_result = node->buttons->buffer[2]->default_value->buffer[0] > 0;
 	if (clamp_factor) {
 		parser_material_write(parser_material_kong, string_tmp("%s = clamp(%s, 0.0, 1.0);", fac_var, fac_var));
 	}
+	char *out_col = mix_color_node_blend(node, blend, col1, col2, fac_var);
+	if (clamp_result) {
+		return string_tmp("clamp(%s, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0))", out_col);
+	}
+	else {
+		return out_col;
+	}
+}
+
+char *mix_color_node_blend(ui_node_t *node, char *blend, char *col1, char *col2, char *fac_var) {
 	char *out_col = "";
 	if (string_equals(blend, "MIX")) {
 		out_col = string_tmp("lerp(%s, %s, %s)", col1, col2, fac_var);
@@ -106,20 +125,12 @@ char *mix_color_node_vector(ui_node_t *node, ui_node_socket_t *socket) {
 		node_shader_add_function(parser_material_kong, str_hue_sat);
 		out_col = string_tmp("lerp(%s, hsv_to_rgb(float3(rgb_to_hsv(%s).r, rgb_to_hsv(%s).g, rgb_to_hsv(%s).b)), %s)", col1, col1, col1, col2, fac_var);
 	}
-	if (clamp_result) {
-		return string_tmp("clamp(%s, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0))", out_col);
-	}
-	else {
-		return out_col;
-	}
+	return out_col;
 }
 
 void mix_color_node_init() {
 
-	char *mix_color_blend_type_data =
-	    string_tmp("%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s", _tr("Mix"), _tr("Darken"), _tr("Multiply"), _tr("Burn"),
-		           _tr("Lighten"), _tr("Screen"), _tr("Dodge"), _tr("Add"), _tr("Overlay"), _tr("Soft Light"), _tr("Linear Light"), _tr("Difference"),
-		           _tr("Exclusion"), _tr("Subtract"), _tr("Divide"), _tr("Hue"), _tr("Saturation"), _tr("Color"), _tr("Value"));
+	char      *mix_color_blend_type_data = mix_color_node_blend_types();
 	ui_node_t *mix_color_node_def = ui_node_create((
 	    ui_node_t){.id     = 0,
 		           .name   = _tr("Mix Color"),

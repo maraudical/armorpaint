@@ -240,6 +240,10 @@ void project_new(bool reset_layers) {
 		while (g_project->_->layers->length > 0) {
 			slot_layer_unload(array_pop(g_project->_->layers));
 		}
+		while (g_project->_->node_layers->length > 0) {
+			slot_layer_unload(array_pop(g_project->_->node_layers));
+		}
+		paint_node_material = NULL;
 		slot_layer_t *layer = slot_layer_create("", LAYER_SLOT_TYPE_LAYER, NULL);
 		any_array_push(g_project->_->layers, layer);
 		context_set_layer(layer);
