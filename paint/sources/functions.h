@@ -1563,7 +1563,6 @@ void              mix_color_node_init();
 char             *mix_color_node_blend_types();
 char             *mix_color_node_blend_type(ui_node_button_t *but);
 char             *mix_color_node_blend(ui_node_t *node, char *blend, char *col1, char *col2, char *fac_var);
-void              merge_node_init();
 void              quantize_node_init();
 void              layer_node_init();
 void              paint_node_init();
