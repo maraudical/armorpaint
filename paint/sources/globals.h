@@ -246,6 +246,7 @@ bool                      parser_material_parse_emission     = false;
 bool                      parser_material_parse_subsurface   = false;
 bool                      parser_material_parsing_basecolor  = false;
 bool                      parser_material_triplanar          = false; // Sample using tex_coord/1/2 & tex_coord_blend
+char                     *parser_material_name_suffix        = ""; // Tiled / Scatter Texture re-evaluate their input under unique names
 bool                      parser_material_sample_keep_aspect = false; // Adjust uvs to preserve texture aspect ratio
 #ifdef WITH_MIPMAPS
 bool parser_material_straight_cutouts = false;
