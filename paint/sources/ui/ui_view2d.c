@@ -31,16 +31,6 @@ void ui_view2d_init() {
 	ui_view2d_pipe->blend_destination         = GPU_BLEND_ZERO;
 	ui_view2d_pipe->color_write_mask_alpha[0] = false;
 	gpu_pipeline_compile(ui_view2d_pipe);
-
-	ui_view2d_pipe_fb                            = gpu_create_pipeline();
-	ui_view2d_pipe_fb->vertex_shader             = ui_view2d_pipe->vertex_shader;
-	ui_view2d_pipe_fb->fragment_shader           = ui_view2d_pipe->fragment_shader;
-	ui_view2d_pipe_fb->input_layout              = vs;
-	ui_view2d_pipe_fb->blend_source              = GPU_BLEND_ONE;
-	ui_view2d_pipe_fb->blend_destination         = GPU_BLEND_ZERO;
-	ui_view2d_pipe_fb->color_write_mask_alpha[0] = false;
-	ui_view2d_pipe_fb->color_attachment[0]       = GPU_TEXTURE_FORMAT_FRAMEBUFFER;
-	gpu_pipeline_compile(ui_view2d_pipe_fb);
 	pipes_offset = 0;
 	pipes_get_constant_location("float4"); // empty
 	ui_view2d_channel_loc = pipes_get_constant_location("int");
@@ -48,7 +38,7 @@ void ui_view2d_init() {
 
 void ui_view2d_capture_output(void *_) {
 	if (ui_view2d_tex == NULL || ui_view2d_tex_channel == 0) {
-		util_texture_capture_output(ui_view2d_tex, "tex_capture");
+		ops_texture_capture_output(ui_view2d_tex, "tex_capture");
 		return;
 	}
 	// Single channel views carry no usable alpha, bake the displayed channel into an opaque image
@@ -59,7 +49,7 @@ void ui_view2d_capture_output(void *_) {
 	draw_scaled_image(ui_view2d_tex, 0, 0, rt->width, rt->height);
 	draw_end();
 	draw_set_pipeline(NULL);
-	util_texture_capture_output(rt, "tex_capture");
+	ops_texture_capture_output(rt, "tex_capture");
 	gpu_delete_texture(rt);
 }
 
@@ -265,7 +255,7 @@ void ui_view2d_render_color_pick(void *_) {
 		g_context->color_picker_callback(g_context->picked_color);
 	}
 	else {
-		tab_materials_apply_picked_color(g_context->picked_color);
+		tab_materials_apply_picked_color(g_context->picked_color, true);
 	}
 }
 
@@ -547,12 +537,12 @@ void ui_view2d_update(void *_) {
 
 	// Ensure UV map is drawn
 	if (ui_view2d_uvmap_show || ui_view2d_type == VIEW_2D_TYPE_UVMAP) {
-		util_uv_cache_uv_map();
+		ops_uv_cache_uv_map();
 	}
 
 	// Ensure font image is drawn
 	if (g_context->font->image == NULL) {
-		util_render_make_font_preview();
+		ops_render_make_font_preview();
 	}
 
 	g_ui->input_enabled = base_ui_enabled;
@@ -652,7 +642,7 @@ void ui_view2d_update(void *_) {
 		bool pixel_view = tex != NULL && math_round(tw / (float)tex->width * 100) >= 1600;
 		if (tex != NULL) {
 			if (ui_view2d_type == VIEW_2D_TYPE_LAYER) {
-				draw_set_pipeline(ui_view2d_pipe_fb);
+				draw_set_pipeline(ui_view2d_pipe);
 			}
 
 			if (pixel_view) {
@@ -701,11 +691,11 @@ void ui_view2d_update(void *_) {
 
 		// UV map
 		if (ui_view2d_type == VIEW_2D_TYPE_LAYER && ui_view2d_uvmap_show) {
-			draw_scaled_image(util_uv_uvmap, tx, ty, tw, th);
+			draw_scaled_image(ops_uv_uvmap, tx, ty, tw, th);
 		}
 
 		if (ui_view2d_type == VIEW_2D_TYPE_UVMAP) {
-			draw_scaled_image(util_uv_uvmap, tx, ty, tw, th);
+			draw_scaled_image(ops_uv_uvmap, tx, ty, tw, th);
 			edit_uvmap_update();
 		}
 
@@ -717,10 +707,10 @@ void ui_view2d_update(void *_) {
 			f32 sw = (g_context->select_x2 - g_context->select_x1) * tw;
 			f32 sh = (g_context->select_y2 - g_context->select_y1) * th;
 			if (g_context->select_mode == SELECT_MODE_POLYGON) {
-				util_draw_select_shape(tx, ty, tw, th);
+				ops_draw_select_shape(tx, ty, tw, th);
 			}
 			else {
-				util_draw_select_shape(sx, sy, sw, sh);
+				ops_draw_select_shape(sx, sy, sw, sh);
 			}
 
 			// Selected layer pixels
@@ -963,7 +953,7 @@ void ui_view2d_update(void *_) {
 
 		// Picked position
 		if (g_context->tool == TOOL_TYPE_PICKER && (ui_view2d_type == VIEW_2D_TYPE_LAYER || ui_view2d_type == VIEW_2D_TYPE_ASSET)) {
-			util_cursor_draw_2d(tx + tw * g_context->uvx_picked, ty + th * g_context->uvy_picked, 15 * UI_SCALE(), 0x99ffffff);
+			ops_cursor_draw_2d(tx + tw * g_context->uvx_picked, ty + th * g_context->uvy_picked, 15 * UI_SCALE(), 0x99ffffff);
 		}
 	}
 	ui_end();
