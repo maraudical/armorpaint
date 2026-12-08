@@ -200,7 +200,7 @@ void broadcast_node_init() {
 	                .type    = "BROADCAST",
 	                .x       = 0,
 	                .y       = 0,
-	                .color   = 0xff00397a,
+	                .color   = 0xff62676d,
 	                .inputs  = any_array_create_from_raw((void *[]){broadcast_node_socket(_tr("Input"))}, 1),
 	                .outputs = any_array_create_from_raw((void *[]){}, 0),
 	                .buttons = any_array_create_from_raw(
@@ -236,7 +236,7 @@ void broadcast_node_init() {
 	                .type    = "RECEIVER",
 	                .x       = 0,
 	                .y       = 0,
-	                .color   = 0xffc57f15,
+	                .color   = 0xff62676d,
 	                .inputs  = any_array_create_from_raw((void *[]){}, 0),
 	                .outputs = any_array_create_from_raw((void *[]){broadcast_node_socket(_tr("Output"))}, 1),
 	                .buttons = any_array_create_from_raw(
