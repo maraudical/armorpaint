@@ -105,70 +105,22 @@ static char *tile_scatter_value(ui_node_t *node, i32 i) {
 	return parser_material_parse_value_input(node->inputs->buffer[i], false);
 }
 
-// Inputs added after the node first shipped are missing on saved nodes, those keep the old behaviour
-static char *tile_scatter_value_or(ui_node_t *node, i32 i, char *def) {
-	return i < node->inputs->length ? tile_scatter_value(node, i) : def;
-}
-
-// Hex tiling after Mikkelsen, "Practical Real-Time Hex-Tiling": every hex cell gets its own random offset and rotation,
-// the three cells around a point are blended by their barycentric weights. Contrast leans the blend towards the brighter
-// sample so overlapping cells do not wash out into grey ghosts, Cell Size grows the hexes so fewer features get cut.
-static void tiled_texture_write(ui_node_t *node, char *s, char *tex) {
-	char *co       = tile_scatter_coord(node);
-	char *scale    = tile_scatter_value(node, 2);
-	char *rot      = tile_scatter_value(node, 3);
-	char *offset   = tile_scatter_value(node, 4);
-	char *blend    = tile_scatter_value(node, 5);
-	char *cell     = tile_scatter_value_or(node, 6, "1.0");
-	char *contrast = tile_scatter_value_or(node, 7, "0.0");
-	parser_material_write(parser_material_kong, string_tmp("float2 %s_uv = %s.xy * %s;", s, co, scale));
-	parser_material_write(parser_material_kong, string_tmp("float %s_cs = max(%s, 0.05) / 3.46410162;", s, cell));
-	parser_material_write(parser_material_kong, string_tmp("float2 %s_st = %s_uv / %s_cs;", s, s, s));
-	parser_material_write(parser_material_kong, string_tmp("float2 %s_sk = float2(%s_st.x - 0.57735027 * %s_st.y, 1.15470054 * %s_st.y);", s, s, s, s));
-	parser_material_write(parser_material_kong, string_tmp("float2 %s_id = floor(%s_sk);", s, s));
-	parser_material_write(parser_material_kong, string_tmp("float3 %s_t = float3(frac(%s_sk), 0.0);", s, s));
-	parser_material_write(parser_material_kong, string_tmp("%s_t.z = 1.0 - %s_t.x - %s_t.y;", s, s, s));
-	parser_material_write(parser_material_kong, string_tmp("float %s_s = 0.0;", s));
-	parser_material_write(parser_material_kong, string_tmp("if (%s_t.z < 0.0) { %s_s = 1.0; }", s, s));
-	parser_material_write(parser_material_kong, string_tmp("float %s_s2 = 2.0 * %s_s - 1.0;", s, s));
-	parser_material_write(parser_material_kong, string_tmp("float3 %s_w = float3(-%s_t.z * %s_s2, %s_s - %s_t.y * %s_s2, %s_s - %s_t.x * %s_s2);", s, s, s, s, s, s,
-	                                                       s, s, s));
-	char *corners[3] = {"float2(%s_s, %s_s)", "float2(%s_s, 1.0 - %s_s)", "float2(1.0 - %s_s, %s_s)"};
-	char *x[3];
-	for (i32 i = 0; i < 3; ++i) {
-		char *v    = string_copy(string_tmp("%s_v%d", s, i));
-		char *line = string_copy(string_tmp("float2 %%s = %%s_id + %s;", corners[i]));
-		parser_material_write(parser_material_kong, string_tmp(line, v, s, s, s));
-		// Hex center in the scaled uv space, the cell turns around it
-		parser_material_write(parser_material_kong, string_tmp("float2 %s_c = float2(%s.x + 0.5 * %s.y, 0.8660254 * %s.y) * %s_cs;", v, v, v, v, s));
-		parser_material_write(parser_material_kong, string_tmp("float2 %s_h = tile_hash2(%s);", v, v));
-		parser_material_write(parser_material_kong, string_tmp("float2 %s_o = tile_hash2(%s + float2(37.0, 17.0));", v, v));
-		parser_material_write(parser_material_kong,
-		                      string_tmp("float2 %s_uv = tile_rot(%s_uv - %s_c, (%s_h.x - 0.5) * 6.2831853 * %s) + %s_c + %s_o * %s;", v, s, v, v, rot, v, v, offset));
-		x[i] = tile_scatter_sample(node, s, tex, string_tmp("x%d", i), string_tmp("%s_uv", v));
+// An input by name, nodes saved with an older socket list fall back to the default
+static char *tile_scatter_named(ui_node_t *node, char *name, char *def) {
+	for (i32 i = 0; i < node->inputs->length; ++i) {
+		ui_node_socket_t *inp = node->inputs->buffer[i];
+		if (string_equals(inp->name, name) || string_equals(inp->name, _tr(name))) {
+			return parser_material_parse_value_input(inp, false);
+		}
 	}
-	parser_material_write(parser_material_kong, string_tmp("float3 %s_d = float3(dot(%s.rgb, float3(0.299, 0.587, 0.114)), dot(%s.rgb, float3(0.299, 0.587, 0.114)), "
-	                                                       "dot(%s.rgb, float3(0.299, 0.587, 0.114)));",
-	                                                       s, x[0], x[1], x[2]));
-	parser_material_write(parser_material_kong,
-	                      string_tmp("%s_d = max(lerp(float3(1.0, 1.0, 1.0), %s_d, clamp(%s, 0.0, 1.0)), float3(0.001, 0.001, 0.001));", s, s, contrast));
-	parser_material_write(parser_material_kong, string_tmp("float %s_k = 1.0 + clamp(%s, 0.0, 1.0) * 15.0;", s, blend));
-	parser_material_write(parser_material_kong,
-	                      string_tmp("%s_w = %s_d * float3(pow(%s_w.x, %s_k), pow(%s_w.y, %s_k), pow(%s_w.z, %s_k));", s, s, s, s, s, s, s, s));
-	parser_material_write(parser_material_kong, string_tmp("%s_w = %s_w / max(%s_w.x + %s_w.y + %s_w.z, 0.0001);", s, s, s, s, s));
-	parser_material_write(parser_material_kong, string_tmp("float4 %s = %s * %s_w.x + %s * %s_w.y + %s * %s_w.z;", s, x[0], s, x[1], s, x[2], s));
+	return def;
 }
 
-// One stamp per grid cell at most, kept with the given density; the 3x3 cells around a point are checked so stamps can
-// cross into their neighbours, later cells are drawn over earlier ones
-static void scatter_texture_write(ui_node_t *node, char *s, char *tex) {
-	char *co       = tile_scatter_coord(node);
-	char *scale    = tile_scatter_value(node, 2);
-	char *density  = tile_scatter_value(node, 3);
-	char *size     = tile_scatter_value(node, 4);
-	char *size_rnd = tile_scatter_value(node, 5);
-	char *rot_rnd  = tile_scatter_value(node, 6);
-	char *pos_rnd  = tile_scatter_value(node, 7);
+// One copy of the input per grid cell, moved, turned and sized by the cell's own random values. The 3x3 cells around a
+// point are checked so copies can cross into their neighbours, later cells are drawn over earlier ones. Density NULL keeps
+// every cell.
+static void tile_grid_write(ui_node_t *node, char *s, char *tex, char *scale, char *density, char *size, char *size_rnd, char *rot_rnd, char *pos_rnd) {
+	char *co = tile_scatter_coord(node);
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_uv = %s.xy * %s;", s, co, scale));
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_cell = floor(%s_uv);", s, s));
 	parser_material_write(parser_material_kong, string_tmp("float4 %s = float4(0.0, 0.0, 0.0, 0.0);", s));
@@ -178,7 +130,7 @@ static void scatter_texture_write(ui_node_t *node, char *s, char *tex) {
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_h1 = tile_hash2(%s_c);", s, s));
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_h2 = tile_hash2(%s_c + float2(17.0, 59.0));", s, s));
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_h3 = tile_hash2(%s_c + float2(83.0, 23.0));", s, s));
-	parser_material_write(parser_material_kong, string_tmp("if (%s_h1.x < %s) {", s, density));
+	parser_material_write(parser_material_kong, density != NULL ? string_tmp("if (%s_h1.x < %s) {", s, density) : "{");
 	parser_material_write(parser_material_kong,
 	                      string_tmp("float2 %s_p = %s_c + float2(0.5, 0.5) + (float2(%s_h1.y, %s_h2.x) - float2(0.5, 0.5)) * clamp(%s, 0.0, 1.0);", s, s, s, s,
 	                                 pos_rnd));
@@ -193,6 +145,19 @@ static void scatter_texture_write(ui_node_t *node, char *s, char *tex) {
 	parser_material_write(parser_material_kong, "}");
 	parser_material_write(parser_material_kong, "}");
 	parser_material_write(parser_material_kong, "}");
+}
+
+// Every cell holds a whole copy, turned around its own center
+static void tiled_texture_write(ui_node_t *node, char *s, char *tex) {
+	tile_grid_write(node, s, tex, tile_scatter_named(node, "Scale", "4.0"), NULL, tile_scatter_named(node, "Size", "1.0"),
+	                tile_scatter_named(node, "Size Random", "0.0"), tile_scatter_named(node, "Random Rotation", "0.0"),
+	                tile_scatter_named(node, "Random Offset", "0.0"));
+}
+
+// Cells are kept with the given density
+static void scatter_texture_write(ui_node_t *node, char *s, char *tex) {
+	tile_grid_write(node, s, tex, tile_scatter_value(node, 2), tile_scatter_value(node, 3), tile_scatter_value(node, 4), tile_scatter_value(node, 5),
+	                tile_scatter_value(node, 6), tile_scatter_value(node, 7));
 }
 
 // Writes the node's samples once, both outputs read the result
@@ -276,14 +241,13 @@ void tile_scatter_node_init() {
 	                                             (void *[]){
 	                                                 tile_scatter_socket(_tr("Image"), "RGBA", 0.0, 0.0, 1.0),
 	                                                 tile_scatter_socket(_tr("Vector"), "VECTOR", 0.0, 0.0, 1.0),
-	                                                 tile_scatter_socket(_tr("Scale"), "VALUE", 4.0, 0.1, 32.0),
+	                                                 tile_scatter_socket(_tr("Scale"), "VALUE", 4.0, 1.0, 32.0),
 	                                                 tile_scatter_socket(_tr("Random Rotation"), "VALUE", 0.25, 0.0, 1.0),
-	                                                 tile_scatter_socket(_tr("Random Offset"), "VALUE", 1.0, 0.0, 1.0),
-	                                                 tile_scatter_socket(_tr("Blend"), "VALUE", 0.5, 0.0, 1.0),
-	                                                 tile_scatter_socket(_tr("Cell Size"), "VALUE", 1.0, 0.25, 4.0),
-	                                                 tile_scatter_socket(_tr("Contrast"), "VALUE", 0.6, 0.0, 1.0),
+	                                                 tile_scatter_socket(_tr("Random Offset"), "VALUE", 0.0, 0.0, 1.0),
+	                                                 tile_scatter_socket(_tr("Size"), "VALUE", 1.0, 0.0, 2.0),
+	                                                 tile_scatter_socket(_tr("Size Random"), "VALUE", 0.0, 0.0, 1.0),
 	                                             },
-	                                             8));
+	                                             7));
 	ui_node_t *scatter = tile_scatter_node_def(_tr("Scatter Texture"), "TEX_SCATTER",
 	                                           any_array_create_from_raw(
 	                                               (void *[]){
