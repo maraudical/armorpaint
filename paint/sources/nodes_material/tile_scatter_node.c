@@ -101,36 +101,75 @@ static char *tile_scatter_sample(ui_node_t *node, char *s, char *tex, char *tag,
 	return v;
 }
 
-static char *tile_scatter_value(ui_node_t *node, i32 i) {
-	return parser_material_parse_value_input(node->inputs->buffer[i], false);
-}
-
-// An input by name, nodes saved with an older socket list fall back to the default
-static char *tile_scatter_named(ui_node_t *node, char *name, char *def) {
+// An input by name, NULL on nodes saved with an older socket list
+static ui_node_socket_t *tile_scatter_input(ui_node_t *node, char *name) {
 	for (i32 i = 0; i < node->inputs->length; ++i) {
 		ui_node_socket_t *inp = node->inputs->buffer[i];
 		if (string_equals(inp->name, name) || string_equals(inp->name, _tr(name))) {
-			return parser_material_parse_value_input(inp, false);
+			return inp;
 		}
 	}
-	return def;
+	return NULL;
+}
+
+#define TILE_CELL_VALUES 5 // Density, size, size random, rotation, position
+
+// Unlinked inputs are constants. A linked input is written again inside the cell loop with tex_coord at the cell's
+// center, so every copy reads one value for all its pixels instead of being cut where the value changes.
+// Position based textures read the same coordinate there, their own position is the pixel's.
+static void tile_cell_values_write(ui_node_socket_t **inputs, char **defs, char **values, char *s, bool in_loop) {
+	bool any = false;
+	for (i32 i = 0; i < TILE_CELL_VALUES; ++i) {
+		bool linked = inputs[i] != NULL && parser_material_get_input_link(inputs[i]) != NULL;
+		if (!in_loop) {
+			values[i] = inputs[i] == NULL ? defs[i] : linked ? NULL : string_copy(parser_material_parse_value_input(inputs[i], false));
+		}
+		any = any || linked;
+	}
+	if (!in_loop || !any) {
+		return;
+	}
+	parser_material_write(parser_material_kong, string_tmp("tex_coord = (%s_c + float2(0.5, 0.5)) / %s_sc;", s, s));
+	char *suffix                    = parser_material_name_suffix;
+	char *override                  = parser_material_coord_override;
+	parser_material_coord_override  = "float3(tex_coord.x, tex_coord.y, 0.0)";
+	for (i32 i = 0; i < TILE_CELL_VALUES; ++i) {
+		if (values[i] != NULL) {
+			continue;
+		}
+		parser_material_name_suffix = string_copy(string_tmp("%s_cv%d", suffix, i));
+		char *v                     = string_copy(string_tmp("%s_cv%d", s, i));
+		parser_material_write(parser_material_kong, string_tmp("float %s = %s;", v, parser_material_parse_value_input(inputs[i], false)));
+		values[i] = v;
+	}
+	parser_material_name_suffix    = suffix;
+	parser_material_coord_override = override;
+	parser_material_write(parser_material_kong, string_tmp("tex_coord = %s_tc;", s));
 }
 
 // One copy of the input per grid cell, moved, turned and sized by the cell's own random values. The 3x3 cells around a
-// point are checked so copies can cross into their neighbours, later cells are drawn over earlier ones. Density NULL keeps
-// every cell.
-static void tile_grid_write(ui_node_t *node, char *s, char *tex, char *scale, char *density, char *size, char *size_rnd, char *rot_rnd, char *pos_rnd) {
+// point are checked so copies can cross into their neighbours, later cells are drawn over earlier ones. A NULL density
+// input keeps every cell.
+static void tile_grid_write(ui_node_t *node, char *s, char *tex, ui_node_socket_t *scale, char *scale_def, ui_node_socket_t **inputs, char **defs) {
 	char *co = tile_scatter_coord(node);
-	parser_material_write(parser_material_kong, string_tmp("float2 %s_uv = %s.xy * %s;", s, co, scale));
+	node_shader_context_add_elem(parser_material_kong->context, "tex", "short2norm");
+	parser_material_write(parser_material_kong, string_tmp("float2 %s_tc = tex_coord;", s));
+	parser_material_write(parser_material_kong,
+	                      string_tmp("float %s_sc = %s;", s, scale != NULL ? parser_material_parse_value_input(scale, false) : scale_def));
+	parser_material_write(parser_material_kong, string_tmp("float2 %s_uv = %s.xy * %s_sc;", s, co, s));
+	char *values[TILE_CELL_VALUES];
+	tile_cell_values_write(inputs, defs, values, s, false);
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_cell = floor(%s_uv);", s, s));
 	parser_material_write(parser_material_kong, string_tmp("float4 %s = float4(0.0, 0.0, 0.0, 0.0);", s));
 	parser_material_write(parser_material_kong, string_tmp("for (int %s_j = -1; %s_j <= 1; %s_j += 1) {", s, s, s));
 	parser_material_write(parser_material_kong, string_tmp("for (int %s_i = -1; %s_i <= 1; %s_i += 1) {", s, s, s));
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_c = %s_cell + float2(float(%s_i), float(%s_j));", s, s, s, s));
+	tile_cell_values_write(inputs, defs, values, s, true);
+	char *density = values[0], *size = values[1], *size_rnd = values[2], *rot_rnd = values[3], *pos_rnd = values[4];
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_h1 = tile_hash2(%s_c);", s, s));
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_h2 = tile_hash2(%s_c + float2(17.0, 59.0));", s, s));
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_h3 = tile_hash2(%s_c + float2(83.0, 23.0));", s, s));
-	parser_material_write(parser_material_kong, density != NULL ? string_tmp("if (%s_h1.x < %s) {", s, density) : "{");
+	parser_material_write(parser_material_kong, string_tmp("if (%s_h1.x < %s) {", s, density));
 	parser_material_write(parser_material_kong,
 	                      string_tmp("float2 %s_p = %s_c + float2(0.5, 0.5) + (float2(%s_h1.y, %s_h2.x) - float2(0.5, 0.5)) * clamp(%s, 0.0, 1.0);", s, s, s, s,
 	                                 pos_rnd));
@@ -149,15 +188,18 @@ static void tile_grid_write(ui_node_t *node, char *s, char *tex, char *scale, ch
 
 // Every cell holds a whole copy, turned around its own center
 static void tiled_texture_write(ui_node_t *node, char *s, char *tex) {
-	tile_grid_write(node, s, tex, tile_scatter_named(node, "Scale", "4.0"), NULL, tile_scatter_named(node, "Size", "1.0"),
-	                tile_scatter_named(node, "Size Random", "0.0"), tile_scatter_named(node, "Random Rotation", "0.0"),
-	                tile_scatter_named(node, "Random Offset", "0.0"));
+	ui_node_socket_t *inputs[TILE_CELL_VALUES] = {NULL, tile_scatter_input(node, "Size"), tile_scatter_input(node, "Size Random"),
+	                                              tile_scatter_input(node, "Random Rotation"), tile_scatter_input(node, "Random Offset")};
+	char             *defs[TILE_CELL_VALUES]   = {"2.0", "1.0", "0.0", "0.0", "0.0"};
+	tile_grid_write(node, s, tex, tile_scatter_input(node, "Scale"), "4.0", inputs, defs);
 }
 
 // Cells are kept with the given density
 static void scatter_texture_write(ui_node_t *node, char *s, char *tex) {
-	tile_grid_write(node, s, tex, tile_scatter_value(node, 2), tile_scatter_value(node, 3), tile_scatter_value(node, 4), tile_scatter_value(node, 5),
-	                tile_scatter_value(node, 6), tile_scatter_value(node, 7));
+	ui_node_socket_t **in                        = (ui_node_socket_t **)node->inputs->buffer;
+	ui_node_socket_t  *inputs[TILE_CELL_VALUES] = {in[3], in[4], in[5], in[6], in[7]};
+	char              *defs[TILE_CELL_VALUES]   = {"0.7", "0.8", "0.3", "1.0", "0.5"};
+	tile_grid_write(node, s, tex, in[2], "6.0", inputs, defs);
 }
 
 // Writes the node's samples once, both outputs read the result
@@ -176,10 +218,6 @@ static char *tile_scatter_result(ui_node_t *node) {
 			parser_material_write(parser_material_kong, string_tmp("float4 %s = float4(1.0, 0.0, 1.0, 1.0);", s)); // Pink like a missing image
 			return s;
 		}
-	}
-	else {
-		node_shader_context_add_elem(parser_material_kong->context, "tex", "short2norm");
-		parser_material_write(parser_material_kong, string_tmp("float2 %s_tc = tex_coord;", s));
 	}
 	if (string_equals(node->type, "TEX_TILED")) {
 		tiled_texture_write(node, s, tex);

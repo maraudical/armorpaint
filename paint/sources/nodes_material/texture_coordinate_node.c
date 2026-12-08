@@ -2,6 +2,9 @@
 #include "../global.h"
 
 char *texture_coordinate_node_vector(ui_node_t *node, ui_node_socket_t *socket) {
+	if (socket == node->outputs->buffer[0] && parser_material_coord_override != NULL) {
+		return parser_material_coord_override;
+	}
 	if (socket == node->outputs->buffer[0]) { // Generated - bounds
 		parser_material_kong->frag_bposition = true;
 		return "bposition";
