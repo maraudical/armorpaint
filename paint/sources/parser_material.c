@@ -435,6 +435,9 @@ char *parser_material_get_coord(ui_node_t *node) {
 	if (parser_material_get_input_link(node->inputs->buffer[0]) != NULL) {
 		return parser_material_parse_vector_input(node->inputs->buffer[0]);
 	}
+	else if (parser_material_coord_override != NULL) {
+		return parser_material_coord_override;
+	}
 	else {
 		parser_material_kong->frag_bposition = true;
 		return "bposition";
