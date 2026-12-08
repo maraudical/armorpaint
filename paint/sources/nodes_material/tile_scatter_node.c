@@ -1,8 +1,9 @@
 
 #include "../global.h"
 
-// Tiled Texture and Scatter Texture sample the image of a linked Image Texture node many times at their own coordinates.
-// A material graph is one shader pass, so they read the image itself rather than the color that arrives at the socket.
+// Tiled Texture and Scatter Texture sample their input many times at their own coordinates. A material graph is one shader
+// pass, so a linked Image Texture is read from its image directly; any other input graph is written again for every sample
+// under its own variable names, with tex_coord moved to the sample's coordinate while it runs.
 
 char *str_tex_tile_scatter = "\
 float2 tile_hash2(float2 p) { \
@@ -29,12 +30,9 @@ static char *tile_scatter_coord(ui_node_t *node) {
 	return "float3(tex_coord.x, tex_coord.y, 0.0)";
 }
 
-// Binds the image of the linked Image Texture node, NULL leaves the node pink like a missing image
+// Binds the image of the linked Image Texture node, NULL when it has no image
 static char *tile_scatter_bind(ui_node_t *node, char *store) {
-	ui_node_t *img = tile_scatter_image_node(node);
-	if (img == NULL) {
-		return NULL;
-	}
+	ui_node_t  *img      = tile_scatter_image_node(node);
 	char       *tex_name = string_copy(string_tmp("%s_tex", store));
 	bind_tex_t *tex      = parser_material_make_texture(img, tex_name);
 	if (tex == NULL) {
@@ -61,6 +59,46 @@ static void tile_scatter_color_space(ui_node_t *node, char *col) {
 	else if (color_space == COLOR_SPACE_DIRECTX_NORMAL_MAP) {
 		parser_material_write(parser_material_kong, string_tmp("%s.y = 1.0 - %s.y;", col, col));
 	}
+}
+
+// The input's alpha: the linked output itself when it is a value, else the linked node's Alpha output, else the brightest channel
+static char *tile_scatter_input_alpha(ui_node_t *node, char *col) {
+	ui_node_link_t *l    = parser_material_get_input_link(node->inputs->buffer[0]);
+	ui_node_t      *from = l != NULL ? parser_material_get_node(l->from_id) : NULL;
+	if (from == NULL) {
+		return "1.0";
+	}
+	if (string_equals(from->outputs->buffer[l->from_socket]->type, "VALUE")) {
+		return string_tmp("%s.x", col);
+	}
+	for (i32 i = 0; i < from->outputs->length; ++i) {
+		ui_node_socket_t *out = from->outputs->buffer[i];
+		if (string_equals(out->name, "Alpha") && string_equals(out->type, "VALUE")) {
+			ui_node_link_t alpha = {.id = l->id, .from_id = from->id, .from_socket = i, .to_id = l->to_id, .to_socket = l->to_socket};
+			return parser_material_write_result(&alpha);
+		}
+	}
+	return string_tmp("max(max(%s.x, %s.y), %s.z)", col, col, col);
+}
+
+// Writes the input at the given coordinate into "<s>_<tag>" and returns that float4, tex is NULL for a procedural input
+static char *tile_scatter_sample(ui_node_t *node, char *s, char *tex, char *tag, char *uv) {
+	tag     = string_copy(tag);
+	uv      = string_copy(uv);
+	char *v = string_copy(string_tmp("%s_%s", s, tag));
+	if (tex != NULL) {
+		parser_material_write(parser_material_kong, string_tmp("float4 %s = sample_lod(%s, sampler_linear, %s, 0.0);", v, tex, uv));
+		return v;
+	}
+	char *suffix                = parser_material_name_suffix;
+	parser_material_name_suffix = string_copy(string_tmp("%s_%s", suffix, tag));
+	parser_material_write(parser_material_kong, string_tmp("tex_coord = %s;", uv));
+	char *col   = string_copy(parser_material_parse_vector_input(node->inputs->buffer[0]));
+	char *alpha = string_copy(tile_scatter_input_alpha(node, col));
+	parser_material_write(parser_material_kong, string_tmp("float4 %s = float4(%s, %s);", v, col, alpha));
+	parser_material_write(parser_material_kong, string_tmp("tex_coord = %s_tc;", s));
+	parser_material_name_suffix = suffix;
+	return v;
 }
 
 static char *tile_scatter_value(ui_node_t *node, i32 i) {
@@ -102,8 +140,8 @@ static void tiled_texture_write(ui_node_t *node, char *s, char *tex) {
 		parser_material_write(parser_material_kong, string_tmp("float2 %s_o = tile_hash2(%s + float2(37.0, 17.0));", v, v));
 		parser_material_write(parser_material_kong,
 		                      string_tmp("float2 %s_uv = tile_rot(%s_uv - %s_c, (%s_h.x - 0.5) * 6.2831853 * %s) + %s_c + %s_o * %s;", v, s, v, v, rot, v, v, offset));
-		parser_material_write(parser_material_kong,
-		                      string_tmp("%s += sample_lod(%s, sampler_linear, %s_uv, 0.0) * %s_w.%s;", s, tex, v, s, weights[i]));
+		char *x = tile_scatter_sample(node, s, tex, string_tmp("x%d", i), string_tmp("%s_uv", v));
+		parser_material_write(parser_material_kong, string_tmp("%s += %s * %s_w.%s;", s, x, s, weights[i]));
 	}
 }
 
@@ -134,7 +172,7 @@ static void scatter_texture_write(ui_node_t *node, char *s, char *tex) {
 	parser_material_write(parser_material_kong, string_tmp("float %s_a = (%s_h3.x - 0.5) * 6.2831853 * %s;", s, s, rot_rnd));
 	parser_material_write(parser_material_kong, string_tmp("float2 %s_l = tile_rot(%s_uv - %s_p, -%s_a) / %s_z + float2(0.5, 0.5);", s, s, s, s, s));
 	parser_material_write(parser_material_kong, string_tmp("if (%s_l.x >= 0.0 && %s_l.y >= 0.0 && %s_l.x <= 1.0 && %s_l.y <= 1.0) {", s, s, s, s));
-	parser_material_write(parser_material_kong, string_tmp("float4 %s_x = sample_lod(%s, sampler_linear, %s_l, 0.0);", s, tex, s));
+	tile_scatter_sample(node, s, tex, "x", string_tmp("%s_l", s));
 	parser_material_write(parser_material_kong, string_tmp("%s.rgb = %s_x.rgb * %s_x.a + %s.rgb * (1.0 - %s_x.a);", s, s, s, s, s));
 	parser_material_write(parser_material_kong, string_tmp("%s.a = %s_x.a + %s.a * (1.0 - %s_x.a);", s, s, s, s));
 	parser_material_write(parser_material_kong, "}");
@@ -152,10 +190,17 @@ static char *tile_scatter_result(ui_node_t *node) {
 	}
 	any_array_push(parser_material_parsed, done);
 	node_shader_add_function(parser_material_kong, str_tex_tile_scatter);
-	char *tex = tile_scatter_bind(node, s);
-	if (tex == NULL) {
-		parser_material_write(parser_material_kong, string_tmp("float4 %s = float4(1.0, 0.0, 1.0, 1.0);", s)); // Pink like a missing image
-		return s;
+	char *tex = NULL;
+	if (tile_scatter_image_node(node) != NULL) {
+		tex = tile_scatter_bind(node, s);
+		if (tex == NULL) {
+			parser_material_write(parser_material_kong, string_tmp("float4 %s = float4(1.0, 0.0, 1.0, 1.0);", s)); // Pink like a missing image
+			return s;
+		}
+	}
+	else {
+		node_shader_context_add_elem(parser_material_kong->context, "tex", "short2norm");
+		parser_material_write(parser_material_kong, string_tmp("float2 %s_tc = tex_coord;", s));
 	}
 	if (string_equals(node->type, "TEX_TILED")) {
 		tiled_texture_write(node, s, tex);

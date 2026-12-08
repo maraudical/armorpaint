@@ -534,7 +534,7 @@ char *parser_material_node_name(ui_node_t *node, ui_node_t_array_t *_parents) {
 	}
 	s       = parser_material_safesrc(s);
 	i32 nid = node->id;
-	s       = string_tmp("%s%s", s, i32_to_string(nid));
+	s       = string_tmp("%s%s%s", s, i32_to_string(nid), parser_material_name_suffix);
 	return s;
 }
 
