@@ -20,7 +20,7 @@ void tab_layers_button_2d_view() {
 }
 
 void tab_layers_repaint_text_layer(slot_layer_t *l) {
-	util_layer_repaint_path(l);
+	ops_layer_repaint_path(l);
 	g_context->layer_preview_dirty  = true;
 	g_context->layers_preview_dirty = true;
 }
@@ -119,7 +119,7 @@ ui_state_t tab_layers_draw_layer_icon(slot_layer_t *l, i32 i, f32 uix, f32 uiy, 
 			g_ui->_w = _w;
 		}
 		if (l->fill_material == NULL && slot_layer_is_mask(l)) {
-			draw_set_pipeline(ui_view2d_pipe_fb);
+			draw_set_pipeline(ui_view2d_pipe);
 			gpu_set_int(ui_view2d_channel_loc, 1);
 		}
 
@@ -601,7 +601,7 @@ void tab_layers_draw_layer_context_menu_clear(void *_) {
 	if (!slot_layer_is_group(l)) {
 		history_clear_layer();
 		slot_layer_clear(l, slot_layer_is_mask(l) ? 0xffffffff : 0x00000000, NULL, 1.0, layers_default_rough, 0.0);
-		util_layer_clear_path_points(l);
+		ops_layer_clear_path_points(l);
 		if (l == g_project->_->layers->buffer[0]) {
 			layers_enable_translucency();
 		}

@@ -113,7 +113,7 @@ static char *agent_project_json(bool scripts) {
 	string_array_t         *datas    = g_project->script_datas;
 	g_project->swatches              = NULL;
 	g_project->script_datas          = scripts ? datas : NULL;
-	buffer_t *encoded                = util_encode_project(g_project);
+	buffer_t *encoded                = ops_encode_project(g_project);
 	g_project->swatches              = swatches;
 	g_project->script_datas          = datas;
 	char *json                       = armpack_decode_to_json_omit_large_arrays(encoded);
@@ -435,15 +435,16 @@ static string_array_t *agent_gemini_args(char *dir, char *prompt) {
 	        "text",
 	        "--mode",
 	        "accept-edits",
+	        "--sandbox",
 	        "--add-dir",
 	        dir, // Pick up AGENTS.md and the armorpaint plugin
 	        "--add-dir",
 	        agent_project_dir(),
 	        "--settings",
-	        "{\"permissions\":{\"allow\":[\"mcp(armorpaint_armorpaint/*)\"]}}",
+	        "{\"toolPermission\":\"proceed-in-sandbox\",\"permissions\":{\"allow\":[\"mcp(armorpaint_armorpaint/*)\"]}}",
 	        NULL,
 	    },
-	    14);
+	    15);
 	return argv;
 }
 
