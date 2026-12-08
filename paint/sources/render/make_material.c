@@ -157,8 +157,13 @@ void make_material_parse_mesh_preview_material() {
 
 static bool make_material_bake_linked = false;
 
+// Baked once per node, so the names Tiled / Scatter Texture give their re-evaluated inputs are left out
 char *make_material_node_preview_id(ui_node_t *node, ui_node_t_array_t *parents) {
-	return string_tmp("m%d_%s", g_context->material->id, parser_material_node_name(node, parents));
+	char *suffix                = parser_material_name_suffix;
+	parser_material_name_suffix = "";
+	char *id                    = string_tmp("m%d_%s", g_context->material->id, parser_material_node_name(node, parents));
+	parser_material_name_suffix = suffix;
+	return id;
 }
 
 gpu_texture_t *make_material_node_preview_target(char *id, i32 res_x, i32 res_y, gpu_texture_format_t format) {
