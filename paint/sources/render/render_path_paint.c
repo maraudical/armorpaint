@@ -880,8 +880,10 @@ static void render_path_paint_blend_restore_main() {
 }
 
 void render_path_paint_commands_paint(bool dilation) {
-	gpu_texture_t *target = g_context->layer->texpaint;
-	bool           aux    = target != NULL && render_path_paint_blend_use_aux(target->width, target->height);
+	// The texture drawn into, the live preview layer stands in for the target while the brush preview renders
+	render_target_t *rt     = any_map_get(render_path_render_targets, string_tmp("texpaint%d", g_context->layer->id));
+	gpu_texture_t   *target = rt != NULL ? rt->_image : g_context->layer->texpaint;
+	bool             aux    = target != NULL && render_path_paint_blend_use_aux(target->width, target->height);
 	_render_path_paint_commands_paint(dilation);
 	if (aux) {
 		if (_render_path_current_image != NULL) {
