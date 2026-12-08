@@ -196,7 +196,7 @@ void context_select_material(i32 i) {
 }
 
 void context_set_material_on_next_frame(void *_) {
-	util_render_make_decal_preview();
+	ops_render_make_decal_preview();
 }
 
 void context_set_material(slot_material_t *m) {
@@ -241,8 +241,8 @@ void context_set_font(slot_font_t *f) {
 		return;
 	}
 	g_context->font = f;
-	util_render_make_text_preview();
-	util_render_make_decal_preview();
+	ops_render_make_text_preview();
+	ops_render_make_decal_preview();
 	ui_dock_redraw(TAB_AREA_STATUS);
 	ui_view2d_hwnd->redraws = 2;
 }
@@ -306,6 +306,17 @@ void context_set_layer(slot_layer_t *l) {
 
 void context_select_tool(i32 i) {
 	g_context->tool = i;
+	if (ops_tool_is_sculpt_tool(i) && g_context->paint_object != NULL && g_context->layer != NULL && (ops_uv_uvmap == NULL || !ops_uv_uvmap_cached)) {
+		gpu_texture_t *current = _draw_current;
+		bool           in_use  = gpu_in_use;
+		if (in_use) {
+			draw_end();
+		}
+		ops_uv_cache_uv_map();
+		if (in_use) {
+			draw_begin(current, false, 0);
+		}
+	}
 	make_material_parse_paint_material(true);
 	make_material_parse_mesh_material();
 	g_context->ddirty              = 3;
@@ -321,9 +332,9 @@ void context_select_tool(i32 i) {
 void context_init_tool() {
 	if (context_is_decal()) {
 		if (g_context->tool == TOOL_TYPE_TEXT) {
-			util_render_make_text_preview();
+			ops_render_make_text_preview();
 		}
-		util_render_make_decal_preview();
+		ops_render_make_decal_preview();
 	}
 	else if (g_context->tool == TOOL_TYPE_MATERIAL) {
 		layers_update_fill_layers();
@@ -333,9 +344,9 @@ void context_init_tool() {
 void context_select_paint_object(mesh_object_t *o) {
 	ui_header_handle->redraws  = 2;
 	g_context->paint_object    = o;
-	util_uv_uvmap_cached       = false;
-	util_uv_trianglemap_cached = false;
-	util_uv_dilatemap_cached   = false;
+	ops_uv_uvmap_cached       = false;
+	ops_uv_trianglemap_cached = false;
+	ops_uv_dilatemap_cached   = false;
 }
 
 // Cursor tool clicked on empty space, the paint object stays selected in the meshes tab
@@ -471,7 +482,7 @@ void context_set_viewport_mode(viewport_mode_t mode) {
 	make_material_parse_mesh_material();
 
 	if (g_context->viewport_mode == VIEWPORT_MODE_PATH_TRACE) {
-		util_mesh_visibility_changed();
+		ops_mesh_visibility_changed();
 	}
 
 	// Bake in lit mode for now
@@ -492,7 +503,7 @@ void context_set_viewport_mode(viewport_mode_t mode) {
 		}
 		else if (prev_viewport_mode == VIEWPORT_MODE_PATH_TRACE) {
 			// Restore un-sculpted mesh
-			util_mesh_merge(NULL);
+			ops_mesh_merge(NULL);
 		}
 	}
 }
@@ -503,8 +514,8 @@ void context_set_camera_controls(int i) {
 
 void context_load_envmap() {
 	g_context->envmap_loaded = true;
-	if (util_render_is_default_envmap(scene_world->envmap)) {
-		scene_world->_->envmap = util_render_default_envmap();
+	if (ops_render_is_default_envmap(scene_world->envmap)) {
+		scene_world->_->envmap = ops_render_default_envmap();
 	}
 	else {
 		world_data_load_envmap(scene_world);
