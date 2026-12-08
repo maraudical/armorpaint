@@ -55,7 +55,7 @@ void make_brush_run(node_shader_t *kong) {
 	if (context_is_pixel_snap()) {
 		node_shader_add_texture(kong, "gbuffer2", NULL);
 		node_shader_add_constant(kong, "float2 gbuffer_size", "_gbuffer_size");
-		node_shader_add_constant(kong, "float2 texpaint_size", "_texpaint_size");
+		node_shader_add_constant(kong, "float2 texpaint_size", "_paint_target_size");
 		node_shader_add_constant(kong, "float pixel_snap_2d", "_pixel_snap_2d");
 		node_shader_add_constant(kong, "float4 pixel_snap_uv", "_pixel_snap_uv");
 		node_shader_write_frag(kong, "float2 pixel_inp = constants.pixel_snap_uv.xy;");

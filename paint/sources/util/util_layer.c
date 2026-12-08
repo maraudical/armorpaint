@@ -127,22 +127,37 @@ static void layers_resize_target(char *name, i32 w, i32 h, gpu_texture_format_t 
 	rt->_image = gpu_create_render_target(w, h, format);
 }
 
-// The brush stroke masks are drawn together with the target, so they share its size
-void layers_resize_paint_targets() {
-	i32 w = layers_paint_res_x();
-	i32 h = layers_paint_res_y();
+static void layers_resize_paint_targets_to(i32 w, i32 h) {
 	layers_resize_target("texpaint_blend0", w, h, GPU_TEXTURE_FORMAT_R8);
 	layers_resize_target("texpaint_blend1", w, h, GPU_TEXTURE_FORMAT_R8);
 	layers_resize_target("texpaint_blur", math_floor(w * 0.95), math_floor(h * 0.95), GPU_TEXTURE_FORMAT_RGBA32);
 	g_context->brush_blend_dirty = true;
 }
 
+// The brush stroke masks are drawn together with the target, so they share its size
+void layers_resize_paint_targets() {
+	layers_resize_paint_targets_to(layers_paint_res_x(), layers_paint_res_y());
+}
+
+// Resizes the stroke masks to w by h and clears them, called right before a pass that draws into a layer of that size
+void layers_fit_paint_targets_to(i32 w, i32 h) {
+	render_target_t *blend0 = any_map_get(render_path_render_targets, "texpaint_blend0");
+	if (blend0 == NULL || (blend0->_image->width == w && blend0->_image->height == h)) {
+		return;
+	}
+	if (_render_path_current_image != NULL) {
+		render_path_end();
+	}
+	layers_resize_paint_targets_to(w, h);
+	render_path_set_target("texpaint_blend0", NULL, NULL, GPU_CLEAR_COLOR, 0x00000000, 0.0);
+	render_path_set_target("texpaint_blend1", NULL, NULL, GPU_CLEAR_COLOR, 0x00000000, 0.0);
+	render_path_end();
+	g_context->brush_blend_dirty = false;
+}
+
 // Called before painting, the target may be a paint node of another size
 void layers_fit_paint_targets() {
-	render_target_t *blend0 = any_map_get(render_path_render_targets, "texpaint_blend0");
-	if (blend0 != NULL && (blend0->_image->width != layers_paint_res_x() || blend0->_image->height != layers_paint_res_y())) {
-		layers_resize_paint_targets();
-	}
+	layers_fit_paint_targets_to(layers_paint_res_x(), layers_paint_res_y());
 }
 
 // Undo layers, live layer and paint targets that follow the texture resolution
