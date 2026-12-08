@@ -143,6 +143,9 @@ static ui_node_t *paint_node_selected(ui_node_canvas_t *canvas) {
 	return n != NULL && string_equals(n->type, "PAINT") ? n : NULL;
 }
 
+static void paint_node_new_box(ui_node_t *node);
+static i32  paint_node_new_pending = -1; // New node waiting for its creation dialog until it is placed
+
 static void paint_node_sync(void *_) {
 	paint_node_sync_pending  = false;
 	ui_node_canvas_t *canvas = ui_nodes_get_canvas(true);
@@ -165,6 +168,9 @@ static void paint_node_sync(void *_) {
 		any_array_push(g_project->_->node_layers, nl);
 		n->buttons->buffer[PAINT_NODE_BUTTON_LAYER]->default_value->buffer[0] = nl->id;
 		added                                                                 = true;
+		if (l == NULL) {
+			paint_node_new_pending = n->id;
+		}
 	}
 
 	ui_node_t *target  = paint_node_request >= 0 ? ui_get_node(canvas->nodes, paint_node_request) : paint_node_selected(canvas);
@@ -233,10 +239,8 @@ bool paint_node_target_has(char *channel) {
 	return owner == NULL || paint_node_has_channel(owner, c);
 }
 
-static void paint_node_add_channel(ui_node_t *node, i32 c) {
-	ui_nodes_push_undo(NULL);
-	ui_node_canvas_t     *canvas = ui_nodes_get_canvas(true);
-	paint_node_channel_t *ch     = &paint_node_channels[c];
+static void paint_node_insert_channel(ui_node_canvas_t *canvas, ui_node_t *node, i32 c) {
+	paint_node_channel_t *ch = &paint_node_channels[c];
 	ui_node_socket_t     *s      = nodes_material_create_socket(ui_nodes_get_nodes(), node, ch->name, ch->type, canvas, 0.0, 1.0, NULL);
 	if (c == PAINT_NODE_NORMAL) {
 		s->color         = 0xff63c763;
@@ -246,8 +250,173 @@ static void paint_node_add_channel(ui_node_t *node, i32 c) {
 	for (i32 i = node->outputs->length - 1; i > 0 && paint_node_channel_index(node->outputs->buffer[i - 1]->name) > c; --i) {
 		ui_nodes_remap_socket(canvas, node, false, i, i - 1);
 	}
+}
+
+static void paint_node_add_channel(ui_node_t *node, i32 c) {
+	ui_nodes_push_undo(NULL);
+	paint_node_insert_channel(ui_nodes_get_canvas(true), node, c);
 	ui_nodes_canvas_changed();
 	ui_nodes_hwnd->redraws = 2;
+}
+
+static void paint_node_remove_channel(ui_node_canvas_t *canvas, ui_node_t *node, i32 c) {
+	i32 output = -1;
+	for (i32 i = 0; i < node->outputs->length; ++i) {
+		if (paint_node_channel_index(node->outputs->buffer[i]->name) == c) {
+			output = i;
+		}
+	}
+	if (output < 0) {
+		return;
+	}
+	i32 i = 0;
+	while (i < canvas->links->length) {
+		ui_node_link_t *k = canvas->links->buffer[i];
+		if (k->from_id == node->id && k->from_socket == output) {
+			array_splice(canvas->links, i, 1);
+			continue;
+		}
+		if (k->from_id == node->id && k->from_socket > output) {
+			k->from_socket--;
+		}
+		i++;
+	}
+	array_splice(node->outputs, output, 1);
+}
+
+// Creation dialog: the resolution of the node and the channels it starts with, each filled with a preset
+static char *paint_node_fill_names[][3] = {
+    {"Black", "White", "Gray"}, // Base Color
+    {"Empty", "Full", NULL},    // Opacity
+    {"Black", "White", "Gray"}, // Occlusion
+    {"Black", "White", "Gray"}, // Roughness
+    {"Black", "White", "Gray"}, // Metallic
+    {"Flat", NULL, NULL},       // Normal Map
+    {"Black", "White", "Gray"}, // Height
+};
+static f32  paint_node_fill_values[] = {0.0, 1.0, 0.5};
+static i32  paint_node_res_sizes[]   = {0, 512, 1024, 2048, 4096, 8192}; // 0 is the project resolution
+static i32  paint_node_new_id        = -1;
+static i32  paint_node_new_res       = 0;
+static bool paint_node_new_use[PAINT_NODE_CHANNELS];
+static i32  paint_node_new_fill[PAINT_NODE_CHANNELS];
+
+static f32 paint_node_fill_value(i32 c) {
+	return paint_node_fill_values[paint_node_new_fill[c]];
+}
+
+static void paint_node_new_apply(void *_) {
+	ui_node_canvas_t *canvas = ui_nodes_get_canvas(true);
+	ui_node_t        *node   = ui_get_node(canvas->nodes, paint_node_new_id);
+	slot_layer_t     *l      = node != NULL ? paint_node_layer(node) : NULL;
+	if (l == NULL) {
+		return;
+	}
+	i32 res_x = paint_node_res_sizes[paint_node_new_res] > 0 ? paint_node_res_sizes[paint_node_new_res] : config_get_texture_res_x();
+	i32 res_y = paint_node_res_sizes[paint_node_new_res] > 0 ? paint_node_res_sizes[paint_node_new_res] : config_get_texture_res_y();
+	if (l->texpaint->width != res_x || l->texpaint->height != res_y) {
+		slot_layer_resize_to(l, res_x, res_y);
+	}
+
+	f32 base = paint_node_fill_value(0);
+	_gpu_begin(l->texpaint, NULL, NULL, GPU_CLEAR_COLOR, color_from_floats(base, base, base, paint_node_fill_value(1)), 0.0);
+	gpu_end();
+	_gpu_begin(l->texpaint_nor, NULL, NULL, GPU_CLEAR_COLOR, color_from_floats(0.5, 0.5, 1.0, 0.0), 0.0);
+	gpu_end();
+	_gpu_begin(l->texpaint_pack, NULL, NULL, GPU_CLEAR_COLOR,
+	           color_from_floats(paint_node_fill_value(2), paint_node_fill_value(3), paint_node_fill_value(4), paint_node_fill_value(6)), 0.0);
+	gpu_end();
+
+	for (i32 c = 0; c < PAINT_NODE_CHANNELS; ++c) {
+		bool has = paint_node_has_channel(node, c);
+		if (paint_node_new_use[c] && !has) {
+			paint_node_insert_channel(canvas, node, c);
+		}
+		else if (!paint_node_new_use[c] && has) {
+			paint_node_remove_channel(canvas, node, c);
+		}
+	}
+
+	g_context->layer_preview_dirty = true;
+	g_context->ddirty              = 3;
+	g_context->rtdirty             = 1;
+	ui_nodes_canvas_changed();
+	ui_nodes_hwnd->redraws = 2;
+}
+
+// Cancel takes the node back out, with the layer made for it
+static void paint_node_new_cancel(void *_) {
+	ui_node_canvas_t *canvas = ui_nodes_get_canvas(true);
+	ui_node_t        *node   = ui_get_node(canvas->nodes, paint_node_new_id);
+	if (node == NULL) {
+		return;
+	}
+	slot_layer_t *l = paint_node_layer(node);
+	ui_remove_node(node, canvas);
+	paint_node_release_orphan();
+	if (l != NULL && !paint_node_is_target()) {
+		array_remove(g_project->_->node_layers, l);
+		slot_layer_unload(l);
+	}
+	ui_nodes_canvas_changed();
+	ui_nodes_hwnd->redraws = 2;
+}
+
+static void paint_node_new_box_draw() {
+	string_array_t *res = any_array_create_from_raw_tmp(
+	    (void *[]){
+	        string_tmp("%s (%dx%d)", tr("Project"), config_get_texture_res_x(), config_get_texture_res_y()),
+	        "512",
+	        "1024",
+	        "2048",
+	        "4096",
+	        "8192",
+	    },
+	    6);
+	ui_combo(&paint_node_new_res, res, tr("Resolution"), true, UI_ALIGN_LEFT, false);
+
+	f32_array_t *row = f32_array_create_from_raw_tmp((f32[]){0.5, 0.5}, 2);
+	bool         any = false;
+	for (i32 c = 0; c < PAINT_NODE_CHANNELS; ++c) {
+		ui_row(row);
+		ui_check(&paint_node_new_use[c], tr(paint_node_channels[c].name), "");
+		char *names[3] = {NULL, NULL, NULL};
+		i32   count    = 0;
+		while (count < 3 && paint_node_fill_names[c][count] != NULL) {
+			names[count] = tr(paint_node_fill_names[c][count]);
+			count++;
+		}
+		string_array_t *fills = any_array_create_from_raw_tmp((void *[]){names[0], names[1], names[2]}, count);
+		g_ui->enabled = paint_node_new_use[c] && fills->length > 1;
+		ui_combo(&paint_node_new_fill[c], fills, tr("Fill"), false, UI_ALIGN_LEFT, false);
+		g_ui->enabled = true;
+		any |= paint_node_new_use[c];
+	}
+
+	ui_end_element();
+	ui_row2();
+	if (ui_icon_button(tr("Cancel"), ICON_CLOSE, UI_ALIGN_CENTER) && !ui_menu_show) {
+		ui_box_hide();
+		sys_notify_on_next_frame(&paint_node_new_cancel, NULL); // GPU work and node removal wait until the UI is drawn
+	}
+	g_ui->enabled = any;
+	if ((ui_icon_button(tr("Create"), ICON_CHECK, UI_ALIGN_CENTER) || (any && g_ui->is_return_down)) && !ui_menu_show) {
+		ui_box_hide();
+		sys_notify_on_next_frame(&paint_node_new_apply, NULL);
+	}
+	g_ui->enabled = true;
+}
+
+static void paint_node_new_box(ui_node_t *node) {
+	paint_node_new_id  = node->id;
+	paint_node_new_res = 0;
+	// Starts from what the node was created with, base color and opacity, empty
+	i32 defaults[PAINT_NODE_CHANNELS] = {0, 0, 1, 1, 0, 0, 0};
+	for (i32 c = 0; c < PAINT_NODE_CHANNELS; ++c) {
+		paint_node_new_use[c]  = paint_node_has_channel(node, c);
+		paint_node_new_fill[c] = defaults[c];
+	}
+	ui_box_show_custom(&paint_node_new_box_draw, 400, 350, NULL, true, tr("New Paint Node"));
 }
 
 static void paint_node_add_menu_draw() {
@@ -277,6 +446,12 @@ void paint_node_button(i32 node_id) {
 		select             = true;
 	}
 	node->buttons->buffer[PAINT_NODE_BUTTON_LAYER]->height = 2; // Nodes saved before the Add button had one row
+
+	// A node added from a menu or search follows the cursor until a click places it, the dialog waits for that
+	if (paint_node_new_pending == node_id && l != NULL && !ui_nodes_get_nodes()->nodes_drag && !ui_menu_show && !ui_box_show) {
+		paint_node_new_pending = -1;
+		paint_node_new_box(node);
+	}
 
 	g_ui->enabled = node->outputs->length < PAINT_NODE_CHANNELS;
 	if (ui_icon_button(tr("Add"), ICON_PLUS, UI_ALIGN_CENTER)) {
