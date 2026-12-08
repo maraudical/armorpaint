@@ -502,7 +502,7 @@ static mesh_object_t *render_path_paint_pick_object() {
 	return NULL;
 }
 
-void render_path_paint_commands_paint(bool dilation) {
+static void _render_path_paint_commands_paint(bool dilation) {
 	i32 tid = g_context->layer->id;
 
 	bool picking_tool = g_context->tool == TOOL_TYPE_COLORID || g_context->tool == TOOL_TYPE_PICKER || g_context->tool == TOOL_TYPE_MATERIAL ||
@@ -832,6 +832,65 @@ void render_path_paint_commands_paint(bool dilation) {
 	}
 }
 
+// The stroke mask is written in the same pass as the layer, so it must match the layer's size. It follows the paint target,
+// a pass into a layer of another size (a fill layer baking a graph with a smaller paint node) uses a mask of its own instead
+// of resizing the target's mask, which would lose the stroke in progress.
+static render_target_t *render_path_paint_blend_main[2] = {NULL, NULL};
+
+static bool render_path_paint_blend_use_aux(i32 w, i32 h) {
+	any_map_t       *rts = render_path_render_targets;
+	render_target_t *b0  = any_map_get(rts, "texpaint_blend0");
+	if (b0 == NULL || (b0->_image->width == w && b0->_image->height == h)) {
+		return false;
+	}
+	char            *names[2] = {"texpaint_blend0_aux", "texpaint_blend1_aux"};
+	render_target_t *aux[2];
+	for (i32 i = 0; i < 2; ++i) {
+		aux[i] = any_map_get(rts, names[i]);
+		if (aux[i] != NULL && (aux[i]->_image->width != w || aux[i]->_image->height != h)) {
+			gpu_delete_texture(aux[i]->_image);
+			map_delete(rts, names[i]);
+			aux[i] = NULL;
+		}
+		if (aux[i] == NULL) {
+			render_target_t *t = render_target_create();
+			t->name            = names[i];
+			t->width           = w;
+			t->height          = h;
+			t->format          = "R8";
+			aux[i]             = render_path_create_render_target(t);
+		}
+	}
+	if (_render_path_current_image != NULL) {
+		render_path_end();
+	}
+	render_path_set_target(names[0], NULL, NULL, GPU_CLEAR_COLOR, 0x00000000, 0.0);
+	render_path_set_target(names[1], NULL, NULL, GPU_CLEAR_COLOR, 0x00000000, 0.0);
+	render_path_end();
+	render_path_paint_blend_main[0] = b0;
+	render_path_paint_blend_main[1] = any_map_get(rts, "texpaint_blend1");
+	any_map_set(rts, "texpaint_blend0", aux[0]);
+	any_map_set(rts, "texpaint_blend1", aux[1]);
+	return true;
+}
+
+static void render_path_paint_blend_restore_main() {
+	any_map_set(render_path_render_targets, "texpaint_blend0", render_path_paint_blend_main[0]);
+	any_map_set(render_path_render_targets, "texpaint_blend1", render_path_paint_blend_main[1]);
+}
+
+void render_path_paint_commands_paint(bool dilation) {
+	gpu_texture_t *target = g_context->layer->texpaint;
+	bool           aux    = target != NULL && render_path_paint_blend_use_aux(target->width, target->height);
+	_render_path_paint_commands_paint(dilation);
+	if (aux) {
+		if (_render_path_current_image != NULL) {
+			render_path_end();
+		}
+		render_path_paint_blend_restore_main();
+	}
+}
+
 void render_path_paint_use_live_layer(bool use) {
 	i32 tid = g_context->layer->id;
 	i32 hid = history_undo_i - 1 < 0 ? g_config->undo_steps - 1 : history_undo_i - 1;
@@ -897,6 +956,15 @@ void render_path_paint_commands_live_brush() {
 
 	if (render_path_paint_live_layer == NULL) {
 		render_path_paint_live_layer = slot_layer_create("_live", LAYER_SLOT_TYPE_LAYER, NULL);
+	}
+	// The preview stands in for the target, a paint node can be smaller than the project
+	gpu_texture_t *live = render_path_paint_live_layer->texpaint;
+	gpu_texture_t *tex  = g_context->layer->texpaint;
+	if (!slot_layer_is_mask(g_context->layer) && (live->width != tex->width || live->height != tex->height)) {
+		if (_render_path_current_image != NULL) {
+			render_path_end();
+		}
+		slot_layer_resize_to(render_path_paint_live_layer, tex->width, tex->height);
 	}
 
 	i32 tid = g_context->layer->id;
