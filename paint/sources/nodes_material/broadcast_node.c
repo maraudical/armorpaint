@@ -29,44 +29,63 @@ static ui_node_t *receiver_node_broadcast(ui_node_t_array_t *nodes, ui_node_t *n
 	return broadcast_node_find(nodes, receiver_node_channel(node));
 }
 
-// Broadcasts being resolved, a receiver feeding back into its own broadcast would otherwise parse forever
-#define RECEIVER_NODE_MAX_DEPTH 64
-static ui_node_t *receiver_node_active[RECEIVER_NODE_MAX_DEPTH];
-static i32        receiver_node_depth = 0;
-
-static bool receiver_node_enter(ui_node_t *broadcast) {
-	if (broadcast == NULL || receiver_node_depth >= RECEIVER_NODE_MAX_DEPTH) {
+// Whether target feeds node, following links and receivers to their broadcasts
+static bool receiver_node_feeds(ui_node_t *node, ui_node_t *target, ui_node_t_array_t *visited) {
+	if (node == target) {
+		return true;
+	}
+	if (array_index_of(visited, node) >= 0) {
 		return false;
 	}
-	for (i32 i = 0; i < receiver_node_depth; ++i) {
-		if (receiver_node_active[i] == broadcast) {
-			return false;
+	any_array_push(visited, node);
+	for (i32 i = 0; i < parser_material_links->length; ++i) {
+		ui_node_link_t *l = parser_material_links->buffer[i];
+		if (l->to_id != node->id) {
+			continue;
+		}
+		ui_node_t *from = parser_material_get_node(l->from_id);
+		if (from != NULL && receiver_node_feeds(from, target, visited)) {
+			return true;
 		}
 	}
-	receiver_node_active[receiver_node_depth++] = broadcast;
-	return true;
+	if (string_equals(node->type, "RECEIVER")) {
+		ui_node_t *broadcast = receiver_node_broadcast(parser_material_nodes, node);
+		return broadcast != NULL && receiver_node_feeds(broadcast, target, visited);
+	}
+	return false;
+}
+
+// The broadcast this receiver reads, NULL when the receiver feeds back into it: the parser marks an output as parsed before
+// writing it, so a loop would read the receiver's result before it is declared and the shader would not compile
+static ui_node_t *receiver_node_source(ui_node_t *node) {
+	ui_node_t *broadcast = receiver_node_broadcast(parser_material_nodes, node);
+	if (broadcast == NULL) {
+		return NULL;
+	}
+	ui_node_t_array_t *visited = any_array_create(0);
+	bool               loop    = receiver_node_feeds(broadcast, node, visited);
+	array_delete(visited);
+	return loop ? NULL : broadcast;
 }
 
 char *receiver_node_vector(ui_node_t *node, ui_node_socket_t *socket) {
-	ui_node_t *broadcast = receiver_node_broadcast(parser_material_nodes, node);
-	if (!receiver_node_enter(broadcast)) {
+	ui_node_t *broadcast = receiver_node_source(node);
+	if (broadcast == NULL) {
 		return "float3(0.0, 0.0, 0.0)";
 	}
 	ui_node_socket_t *inp = broadcast->inputs->buffer[0];
-	char             *res = string_equals(inp->type, "VALUE") ? parser_material_to_vec3(parser_material_parse_value_input(inp, false))
-	                                                          : parser_material_parse_vector_input(inp);
-	receiver_node_depth--;
-	return res;
+	if (string_equals(inp->type, "VALUE")) {
+		return parser_material_to_vec3(parser_material_parse_value_input(inp, false));
+	}
+	return parser_material_parse_vector_input(inp);
 }
 
 char *receiver_node_value(ui_node_t *node, ui_node_socket_t *socket) {
-	ui_node_t *broadcast = receiver_node_broadcast(parser_material_nodes, node);
-	if (!receiver_node_enter(broadcast)) {
+	ui_node_t *broadcast = receiver_node_source(node);
+	if (broadcast == NULL) {
 		return "0.0";
 	}
-	char *res = parser_material_parse_value_input(broadcast->inputs->buffer[0], false);
-	receiver_node_depth--;
-	return res;
+	return parser_material_parse_value_input(broadcast->inputs->buffer[0], false);
 }
 
 static void broadcast_node_draw_link(ui_node_t *broadcast, ui_node_t *receiver) {
