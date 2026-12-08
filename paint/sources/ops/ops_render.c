@@ -824,6 +824,11 @@ void ops_render_make_node_preview(ui_node_canvas_t *canvas, ui_node_t *node, gpu
 
 // Renders the output of node over the uv layout of the paint object, the empty space is padded from the uv islands
 void ops_render_make_node_bake(ui_node_t *node, gpu_texture_t *image, ui_node_canvas_t *group, ui_node_t_array_t *parents) {
+	ops_render_make_node_bake_ex(node, image, group, parents, true);
+}
+
+// Padding needs the image at project resolution, smaller bakes leave the space around the islands empty
+void ops_render_make_node_bake_ex(ui_node_t *node, gpu_texture_t *image, ui_node_canvas_t *group, ui_node_t_array_t *parents, bool dilate) {
 	make_node_preview_uv_mesh = true;
 	shader_context_t *scon    = make_material_parse_node_preview_material(node, group, parents);
 	make_node_preview_uv_mesh = false;
@@ -849,7 +854,9 @@ void ops_render_make_node_bake(ui_node_t *node, gpu_texture_t *image, ui_node_ca
 	_mesh_object_last_pipeline = NULL; // The pipeline is deleted below
 
 	make_material_delete_context(scon);
-	render_path_paint_dilate_image(image);
+	if (dilate) {
+		render_path_paint_dilate_image(image);
+	}
 }
 
 void ops_render_pick_pos_nor_tex() {
