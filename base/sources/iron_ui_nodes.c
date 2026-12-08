@@ -40,7 +40,7 @@ void (*ui_nodes_on_node_changed)(ui_node_t *)            = NULL;
 void (*ui_nodes_on_draw_links)(ui_node_canvas_t *)       = NULL; // Drawn over the links, under the nodes
 bool ui_nodes_grid_snap                                  = true;
 int  ui_nodes_grid_snap_w                                = 40;
-int  ui_nodes_value_decimals                             = 3; // Decimals of the values in nodes
+int  ui_nodes_value_decimals                             = 0;
 
 int ui_popup_x                                    = 0;
 int ui_popup_y                                    = 0;

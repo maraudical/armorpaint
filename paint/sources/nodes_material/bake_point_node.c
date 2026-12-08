@@ -61,7 +61,7 @@ void bake_point_node_bake(ui_node_t *node, ui_node_canvas_t *group, ui_node_t_ar
 	}
 	bake_point_node_rebake = -1;
 	bake_point_node_baking = node;
-	util_render_make_node_bake(node, image, group, parents);
+	ops_render_make_node_bake(node, image, group, parents);
 	bake_point_node_baking = NULL;
 }
 
