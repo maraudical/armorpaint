@@ -190,6 +190,9 @@ vec2_t uniforms_ext_vec2_link(object_t *object, shader_data_t *mat, char *link) 
 		return (vec2_t){g_context->grab_start_x, g_context->grab_start_y};
 	}
 	else if (string_equals(link, "_texpaint_size")) {
+		return (vec2_t){config_get_texture_res_x(), config_get_texture_res_y()};
+	}
+	else if (string_equals(link, "_paint_target_size")) { // A paint node can be smaller than the layers
 		return (vec2_t){layers_paint_res_x(), layers_paint_res_y()};
 	}
 	else if (string_equals(link, "_brush_angle")) {

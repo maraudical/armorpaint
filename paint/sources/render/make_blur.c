@@ -85,7 +85,7 @@ void make_blur_run(node_shader_t *kong) {
 	}
 	else {
 		node_shader_write_frag(kong, "float2 tex_coord_inp = input.blur_uv;");
-		node_shader_add_constant(kong, "float2 texpaint_size", "_texpaint_size");
+		node_shader_add_constant(kong, "float2 texpaint_size", "_paint_target_size");
 		node_shader_write_frag(kong, "float blur_step = 1.0 / constants.texpaint_size.x;");
 		node_shader_add_function(kong, str_get_blur_tool_weight);
 		// X

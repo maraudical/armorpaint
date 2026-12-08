@@ -72,6 +72,7 @@ void                  layers_resize();
 void                  layers_resize_targets();
 void                  layers_resize_paint_targets();
 void                  layers_fit_paint_targets();
+void                  layers_fit_paint_targets_to(i32 w, i32 h);
 i32                   layers_paint_res_x();
 i32                   layers_paint_res_y();
 void                  layers_set_bits();
