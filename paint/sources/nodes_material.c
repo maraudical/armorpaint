@@ -37,6 +37,7 @@ void nodes_material_init() {
 	magic_texture_node_init();
 	noise_texture_node_init();
 	shape_texture_node_init();
+	tile_scatter_node_init();
 	sky_texture_node_init();
 	terrain_node_init();
 	text_texture_node_init();
