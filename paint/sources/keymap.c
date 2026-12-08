@@ -79,7 +79,7 @@ any_map_t *keymap_get_default() {
 	any_map_set(keymap, "view_zoom_in", "");
 	any_map_set(keymap, "view_zoom_out", "");
 	any_map_set(keymap, "view_distract_free", "f11");
-	any_map_set(keymap, "view_pivot_center", "alt+middle");
+	any_map_set(keymap, "view_pivot_center", "shift+alt+middle"); // alt+middle pans, sharing it moved the camera on every pan
 	any_map_set(keymap, "viewport_mode", "ctrl+m");
 	any_map_set(keymap, "toggle_node_editor", "tab");
 	any_map_set(keymap, "toggle_2d_view", "shift+tab");
