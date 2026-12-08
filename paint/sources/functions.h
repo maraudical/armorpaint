@@ -873,6 +873,7 @@ void                   ops_render_make_brush_preview();
 void                   ops_render_resize_asset_icons(void *_);
 void ops_render_make_node_preview(ui_node_canvas_t *canvas, ui_node_t *node, gpu_texture_t *image, ui_node_canvas_t *group, ui_node_t_array_t *parents);
 void ops_render_make_node_bake(ui_node_t *node, gpu_texture_t *image, ui_node_canvas_t *group, ui_node_t_array_t *parents);
+void ops_render_make_node_bake_ex(ui_node_t *node, gpu_texture_t *image, ui_node_canvas_t *group, ui_node_t_array_t *parents, bool dilate);
 void ops_render_pick_pos_nor_tex();
 mesh_object_t            *ops_render_pick_object();
 bool                      ops_render_picked_on_mesh();
