@@ -29,24 +29,44 @@ static ui_node_t *receiver_node_broadcast(ui_node_t_array_t *nodes, ui_node_t *n
 	return broadcast_node_find(nodes, receiver_node_channel(node));
 }
 
+// Broadcasts being resolved, a receiver feeding back into its own broadcast would otherwise parse forever
+#define RECEIVER_NODE_MAX_DEPTH 64
+static ui_node_t *receiver_node_active[RECEIVER_NODE_MAX_DEPTH];
+static i32        receiver_node_depth = 0;
+
+static bool receiver_node_enter(ui_node_t *broadcast) {
+	if (broadcast == NULL || receiver_node_depth >= RECEIVER_NODE_MAX_DEPTH) {
+		return false;
+	}
+	for (i32 i = 0; i < receiver_node_depth; ++i) {
+		if (receiver_node_active[i] == broadcast) {
+			return false;
+		}
+	}
+	receiver_node_active[receiver_node_depth++] = broadcast;
+	return true;
+}
+
 char *receiver_node_vector(ui_node_t *node, ui_node_socket_t *socket) {
 	ui_node_t *broadcast = receiver_node_broadcast(parser_material_nodes, node);
-	if (broadcast == NULL) {
+	if (!receiver_node_enter(broadcast)) {
 		return "float3(0.0, 0.0, 0.0)";
 	}
 	ui_node_socket_t *inp = broadcast->inputs->buffer[0];
-	if (string_equals(inp->type, "VALUE")) {
-		return parser_material_to_vec3(parser_material_parse_value_input(inp, false));
-	}
-	return parser_material_parse_vector_input(inp);
+	char             *res = string_equals(inp->type, "VALUE") ? parser_material_to_vec3(parser_material_parse_value_input(inp, false))
+	                                                          : parser_material_parse_vector_input(inp);
+	receiver_node_depth--;
+	return res;
 }
 
 char *receiver_node_value(ui_node_t *node, ui_node_socket_t *socket) {
 	ui_node_t *broadcast = receiver_node_broadcast(parser_material_nodes, node);
-	if (broadcast == NULL) {
+	if (!receiver_node_enter(broadcast)) {
 		return "0.0";
 	}
-	return parser_material_parse_value_input(broadcast->inputs->buffer[0], false);
+	char *res = parser_material_parse_value_input(broadcast->inputs->buffer[0], false);
+	receiver_node_depth--;
+	return res;
 }
 
 static void broadcast_node_draw_link(ui_node_t *broadcast, ui_node_t *receiver) {
