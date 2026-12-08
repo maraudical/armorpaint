@@ -1535,6 +1535,7 @@ void              normal_node_init();
 void              mapping_node_init();
 void              normal_map_node_init();
 void              shape_texture_node_init();
+void              tile_scatter_node_init();
 void              invert_color_node_init();
 void              wireframe_node_init();
 void              gamma_node_init();
