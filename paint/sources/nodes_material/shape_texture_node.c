@@ -76,13 +76,13 @@ typedef struct {
 } shape_texture_input_t;
 
 static shape_texture_input_t shape_texture_inputs[] = {
-    {"Size", "Size", 0.8, 0.0, 1.0, 100},       {"Rotation", "Rotation", 0.0, 0.0, 360.0, 100}, {"Repeat", "Repeat", 1.0, 1.0, 32.0, 1},
+    {"Size", "Size", 0.8, 0.0, 1.0, 100},       {"Rotation", "Rotation", 0.0, 0.0, 360.0, 100}, {"Repeat", "Repeat", 1.0, 0.0, 16.0, 1},
     {"Sides", "Sides", 5.0, 3.0, 16.0, 1},       {"Inner", "Inner", 0.5, 0.0, 1.0, 100},         {"Softness", "Softness", 0.01, 0.0, 1.0, 100},
 };
 
 #define SHAPE_TEXTURE_INPUTS 6
 
-static char *shape_texture_inner_names[] = {"Corner Radius", "Hole Size", "Inner Radius", "Arm Width"};
+static char *shape_texture_inner_names[] = {"Corner Radius", "Inner Radius", "Arm Width", "Hole Size"}; // Hole Size: the ring's name in the first version
 
 // Which inputs each type uses: Size, Rotation, Repeat, Sides, Inner, Softness
 static bool shape_texture_uses[7][SHAPE_TEXTURE_INPUTS] = {
@@ -101,7 +101,7 @@ static i32 shape_texture_type(ui_node_t *node) {
 }
 
 static char *shape_texture_inner_name(i32 type) {
-	return type == 2 ? shape_texture_inner_names[0] : type == 3 ? shape_texture_inner_names[1] : type == 5 ? shape_texture_inner_names[2] : shape_texture_inner_names[3];
+	return type == 2 ? shape_texture_inner_names[0] : type == 3 || type == 5 ? shape_texture_inner_names[1] : shape_texture_inner_names[2];
 }
 
 static bool shape_texture_is_key(char *name, i32 k) {
