@@ -201,11 +201,13 @@ void make_material_bake_node_preview(ui_node_t *node, ui_node_canvas_t *group, u
 		i32   passes = blur_node_seamless_passes(node);
 		i32   res_x  = math_floor(config_get_texture_res_x() / 4.0);
 		i32   res_y  = math_floor(config_get_texture_res_y() / 4.0);
-		// Seamless blur renders the input to _src, then diffuses it into the sampled texture
-		gpu_texture_t *image = make_material_node_preview_target(passes > 0 ? string_tmp("%s_src", id) : id, res_x, res_y, GPU_TEXTURE_FORMAT_RGBA32);
+		// Seamless blur renders the input to _src, then diffuses it into the sampled texture.
+		// The input is rendered over the uv layout of the mesh, the blur samples it at tex_coord, so inputs that read the
+		// surface position (noise and other textures without a vector) line up with the unblurred input.
+		gpu_texture_t *image = make_material_node_preview_target(passes > 0 ? string_tmp("%s_src", id) : id, res_x, res_y, GPU_TEXTURE_FORMAT_RGBA64);
 
 		parser_material_blur_passthrough = true;
-		ops_render_make_node_preview(g_context->material->canvas, node, image, group, parents);
+		ops_render_make_node_bake_ex(node, image, group, parents, false);
 		parser_material_blur_passthrough = false;
 
 		if (passes > 0) {
