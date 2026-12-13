@@ -5,10 +5,10 @@
 #include "types.h"
 #include <iron.h>
 
-char *manifest_title           = "ArmorPaint";
+char *manifest_title           = MANIFEST_TITLE;
 char *manifest_version         = "1.2alpha";
 char *manifest_version_project = "25";
-char *manifest_version_config  = "5";
+char *manifest_version_config  = "6";
 char *manifest_url             = "https://armorpaint.org";
 char *manifest_url_android     = "https://play.google.com/store/apps/details?id=org.armorpaint";
 char *manifest_url_ios         = "https://apps.apple.com/app/armorpaint/id1533967534";
@@ -16,6 +16,7 @@ char *manifest_url_ios         = "https://apps.apple.com/app/armorpaint/id153396
 context_t   *g_context;
 project_t   *g_project;
 config_t    *g_config;
+void (*config_on_create_default)(config_t *) = NULL;
 any_map_t   *g_keymap;
 ui_t        *g_ui;
 draw_font_t *g_font;
@@ -269,7 +270,11 @@ any_map_t            *parser_material_script_links     = NULL;
 bool                  project_scripts_trusted          = true;
 bool                  import_arm_keep_script_trust     = false;
 bool                  parser_material_is_frag          = true;
-bool                  args_player                      = false;
+#ifdef IS_PLAYER
+bool args_player = true;
+#else
+bool args_player = false;
+#endif
 bool                  args_background                  = false;
 bool                  agent_running                    = false;
 i32                   ops_render_material_preview_size = 256;
