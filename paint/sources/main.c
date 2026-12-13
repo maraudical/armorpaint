@@ -83,6 +83,7 @@
 #include "nodes_material/tile_scatter_node.c"
 #include "nodes_material/normal_node.c"
 #include "nodes_material/object_info_node.c"
+#include "nodes_material/ocean_node.c"
 #include "nodes_material/paint_node.c"
 #include "nodes_material/picker_node.c"
 #include "nodes_material/quantize_node.c"
@@ -130,6 +131,7 @@
 #include "nodes_mesh/mesh_math_node.c"
 #include "nodes_mesh/mesh_mirror_node.c"
 #include "nodes_mesh/mesh_object_node.c"
+#include "nodes_mesh/mesh_ocean_node.c"
 #include "nodes_mesh/mesh_output_node.c"
 #include "nodes_mesh/mesh_scatter_node.c"
 #include "nodes_mesh/mesh_script_node.c"
@@ -204,6 +206,7 @@
 #include "ui/ui_box.c"
 #include "ui/ui_dock.c"
 #include "ui/ui_files.c"
+#include "ui/ui_files_dialog.c"
 #include "ui/ui_header.c"
 #include "ui/ui_menu.c"
 #include "ui/ui_menubar.c"
@@ -282,6 +285,9 @@
 
 #ifdef WITH_PLUGINS
 void plugins_init();
+#endif
+#ifdef IS_EDITOR
+void editor_init();
 #endif
 
 void _kickstart() {
@@ -438,8 +444,11 @@ void _kickstart() {
 	sys_on_x      = base_x;
 	sys_on_y      = base_y;
 
+#ifdef IS_EDITOR
+	editor_init();
+#endif
 	iron_set_app_name(manifest_title); // Used to locate external application data folder
-#if defined(IRON_WINDOWS) || defined(IRON_LINUX) || defined(IRON_MACOS)
+#if (defined(IRON_WINDOWS) || defined(IRON_LINUX) || defined(IRON_MACOS)) && !defined(IS_PLAYER)
 	args_mcp();
 #endif
 	config_load();

@@ -1047,7 +1047,7 @@ static void agent_listen(void *_) {
 		iron_delay_idle_sleep(); // Keep running frames until the request is answered, also in the background
 		return;
 	}
-	if (!agent_mcp_pending()) {
+	if (args_player || !agent_mcp_pending()) {
 		return;
 	}
 	char     *request = agent_serve_file("request.txt");

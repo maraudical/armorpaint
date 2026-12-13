@@ -49,7 +49,7 @@ void base_save_window_rect() {
 	config_save();
 }
 
-void base_save_and_quit_callback(bool save) {
+static void base_save_and_quit_run(bool save) {
 	if (viewport_recording) {
 		viewport_capture_video_end();
 	}
@@ -60,6 +60,34 @@ void base_save_and_quit_callback(bool save) {
 	else {
 		iron_stop();
 	}
+}
+
+#ifdef IRON_LINUX
+static void base_save_and_quit_box_draw() {
+	ui_text(tr("Project has been modified, save changes?"), UI_ALIGN_LEFT, 0x00000000);
+	ui_end_element();
+	ui_row2();
+	if (ui_button(tr("No"), UI_ALIGN_CENTER, "")) {
+		ui_box_hide();
+		base_save_and_quit_run(false);
+	}
+	if (ui_icon_button(tr("Yes"), ICON_SAVE, UI_ALIGN_CENTER)) {
+		ui_box_hide();
+		base_save_and_quit_run(true);
+	}
+}
+#endif
+
+void base_save_and_quit_callback(bool save) {
+#ifdef IRON_LINUX
+	if (!save && string_index_of(sys_title(), string("* - %s", manifest_title)) >= 0) {
+		ui_box_show_custom(&base_save_and_quit_box_draw, 400, 160, NULL, true, tr("Save Changes?"));
+		iron_delay_idle_sleep();
+		base_redraw_ui();
+		return;
+	}
+#endif
+	base_save_and_quit_run(save);
 }
 
 void base_material_dropped_export(char *path) {
@@ -572,7 +600,9 @@ void base_init() {
 	sys_notify_on_drop_files(&base_on_drop_files);
 	sys_notify_on_app_state(&base_on_foreground, NULL, &base_on_shutdown);
 	iron_set_save_and_quit_callback(base_save_and_quit_callback);
+#ifndef IS_PLAYER
 	agent_init();
+#endif
 
 	g_font = data_get_font("font.ttf");
 
@@ -630,11 +660,6 @@ void base_init() {
 	g_context->camera_pivot    = g_config->camera_pivot;
 	g_context->camera_controls = g_config->camera_controls;
 
-	bool has_projects = g_config->recent_projects->length > 0;
-	if (g_config->splash_screen && has_projects) {
-		box_projects_show();
-	}
-
 	// Startup project
 	char *start_arm = string("%s/start.arm", iron_internal_files_location());
 
@@ -663,6 +688,9 @@ void base_init() {
 		base_resize();
 		make_material_parse_paint_material(true);
 		sys_notify_on_next_frame(&base_init_on_start_arm, NULL);
+	}
+	else if (g_config->splash_screen && g_config->recent_projects->length > 0) {
+		box_projects_show();
 	}
 }
 
